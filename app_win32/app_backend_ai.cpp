@@ -656,7 +656,7 @@ void AppBackend::start_review_block(const std::string& block_id) {
     req.profile = active_profile();
     req.cacheable_context = compiled.cacheable_context;
     req.messages.push_back({"system", compiled.system_prompt});
-    req.messages.push_back({"user", compiled.user_prompt});
+    req.messages.push_back({"user", compiled.dynamic_user_prompt.empty() ? compiled.user_prompt : compiled.dynamic_user_prompt});
 
     const uint64_t epoch = project_epoch_;
     const std::string blk_title = blk.title;

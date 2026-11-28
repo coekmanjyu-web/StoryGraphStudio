@@ -150,7 +150,11 @@ bool name_mentioned_in_haystack(const std::string& haystack, const std::string& 
     if (b == std::string::npos) return false;
     size_t e = raw_name.find_last_not_of(" \t\r\n");
     std::string name = raw_name.substr(b, e - b + 1);
-    if (name.size() < 2) return false;
+    size_t cp_count = 0;
+    for (unsigned char c : name) {
+        if ((c & 0xC0) != 0x80) ++cp_count;
+    }
+    if (cp_count < 2) return false;
     return haystack.find(name) != std::string::npos;
 }
 
@@ -339,7 +343,7 @@ std::string format_settings_section(const NovelProject& project, const StoryBloc
         bool is_item = (LoreSetting::normalize_kind(st->kind) == "item");
         oss << "- [" << (is_item ? "物件" : "设定");
         if (!st->category.empty()) oss << "·" << st->category;
-        oss << "] " << st->name;
+        oss << "] " << st->name << (auto_mentioned_settings.count(st->id) ? " [自动提及]" : "");
         std::string holders = format_holder_names(project, *st);
         if (!holders.empty()) oss << " | " << (is_item ? "持有者" : "关联人物") << "：" << holders;
         if (!st->location_id.empty()) {

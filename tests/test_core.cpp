@@ -597,7 +597,13 @@ int main() {
         fs_resolved.function_summary = "已在第一章揭晓";
         p5.settings[fs_resolved.id] = fs_resolved;
 
-        p5.blocks["blk_s2"].prompt += " 提到老船长陈伯曾把黄铜密匙藏在废弃灯塔。";
+        Character single_cjk;
+        single_cjk.id = "char_single_cjk";
+        single_cjk.name = "雾";
+        single_cjk.role = "单字名防误匹配测试";
+        p5.characters[single_cjk.id] = single_cjk;
+
+        p5.blocks["blk_s2"].prompt += " 浓雾中提到老船长陈伯曾把黄铜密匙藏在废弃灯塔。";
 
         // 1) 持久化往返验证 kind="foreshadow" 与 status="open"/"resolved"
         auto fdir = std::filesystem::temp_directory_path() / "sg_test_v025_features";
@@ -616,7 +622,8 @@ int main() {
         SG_CHECK(c5.cacheable_context.find("老船长陈伯") != std::string::npos);
         SG_CHECK(c5.cacheable_context.find("[自动提及]") != std::string::npos);
         SG_CHECK(c5.cacheable_context.find("废弃灯塔") != std::string::npos);
-        SG_CHECK(c5.cacheable_context.find("黄铜密匙") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("黄铜密匙 [自动提及]") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("单字名防误匹配测试") == std::string::npos);
         SG_CHECK(c5.cacheable_context.find("灯塔熄灯十分钟之谜") != std::string::npos);
         SG_CHECK(c5.cacheable_context.find("已回收的旧船票伏笔") == std::string::npos);
 
@@ -629,7 +636,8 @@ int main() {
         auto rev = ContextCompiler::compile_for_review(p5_loaded, "blk_s2");
         SG_CHECK(rev.system_prompt.find("只读") != std::string::npos || rev.system_prompt.find("审稿") != std::string::npos);
         SG_CHECK(rev.cacheable_context.find("灯塔熄灯十分钟之谜") != std::string::npos);
-        SG_CHECK(rev.user_prompt.find("待审稿") != std::string::npos || rev.user_prompt.find(p5_loaded.blocks["blk_s2"].title) != std::string::npos);
+        SG_CHECK(rev.dynamic_user_prompt.find("待审稿") != std::string::npos);
+        SG_CHECK(rev.dynamic_user_prompt.find("全书未回收伏笔账本") == std::string::npos);
         SG_CHECK(p5_loaded.blocks["blk_s2"].content == before_content);
     }
 
