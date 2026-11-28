@@ -1,0 +1,14 @@
+out/
+build/
+.vs/
+*.obj
+*.o
+*.pdb
+*.ilk
+*.exp
+*.lib
+!third_party/webview2/x64/WebView2Loader.dll.lib
+.env
+credentials.json
+*.pem
+.agent_tmp/

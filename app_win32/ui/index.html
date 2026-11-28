@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StoryGraph Studio</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 顶部现代导航栏 -->
+    <header class="topbar">
+      <div class="brand-group">
+        <div class="brand-logo" title="StoryGraph Studio v0.2.2">S</div>
+        <div class="project-title-wrap">
+          <input id="projectTitleInput" class="project-title-input" type="text" value="StoryGraph Studio" title="点击修改小说名称" />
+          <span id="dirtyBadge" class="dirty-badge clean">已保存</span>
+        </div>
+      </div>
+
+      <!-- 工作区目录与撤销重做 -->
+      <div class="workspace-group">
+        <button id="btnNewProject" class="btn btn-ghost btn-sm" title="新建空白小说工程">新建</button>
+        <button id="btnOpenWorkspace" class="btn btn-ghost btn-sm" title="选择工作区文件夹 (Ctrl+O)">打开</button>
+        <button id="btnSaveWorkspace" class="btn btn-primary-soft btn-sm" title="保存至工作区 (Ctrl+S)">保存</button>
+        <button id="btnSaveAsWorkspace" class="btn btn-ghost btn-sm" title="另存到新工作区文件夹">另存</button>
+        <span class="mini-sep"></span>
+        <button id="btnUndo" class="icon-btn" title="撤销 (Ctrl+Z)" disabled>↶</button>
+        <button id="btnRedo" class="icon-btn" title="重做 (Ctrl+Y)" disabled>↷</button>
+        <button id="btnGlobalSearch" class="btn btn-ghost btn-sm" title="全局全文检索 (Ctrl+Shift+F)">🔍 搜索</button>
+        <button id="workspacePathPill" class="workspace-pill" title="点击更换工作区文件夹">未绑定工作区（示例模式）</button>
+      </div>
+
+      <!-- 五大核心视图切换 -->
+      <nav class="view-tabs" aria-label="主视图">
+        <button class="view-tab active" data-tab="story">故事画布</button>
+        <button class="view-tab" data-tab="writer">✍️ 人工撰写</button>
+        <button class="view-tab" data-tab="characters">人物关系链</button>
+        <button class="view-tab" data-tab="locations">地点版图</button>
+        <button class="view-tab" data-tab="settings">🧰 物件与设定</button>
+        <button class="view-tab" data-tab="timeline">时间线</button>
+      </nav>
+
+      <!-- 右侧工具按钮 -->
+      <div class="topbar-actions">
+        <button id="btnUsageMeter" class="btn btn-meter btn-sm" title="查看分模型 Token 流量计与缓存命中率">
+          <span class="dot-meter"></span>
+          <span id="meterTopText">Token 0 · 缓存 --</span>
+        </button>
+        <button id="btnGitModal" class="btn btn-git btn-sm" title="Git 版本快照与多结局分支">
+          <span class="dot-branch"></span>
+          <span id="gitBranchLabel">Git: 未绑定</span>
+        </button>
+        <button id="btnGlobalRulesModal" class="btn btn-ghost btn-sm" title="编写全书全局写作要求、文风规范与禁忌红线（自动注入所有 AI 生成与讨论）">📋 全局要求</button>
+        <button id="btnExportModal" class="btn btn-emerald btn-sm">导出</button>
+        <button id="btnAiSettingsModal" class="btn btn-ghost btn-sm" title="配置 Gemini / Claude / Qwen / DeepSeek 接口、简述模型与 DPAPI 凭据">
+          <span id="aiTopBadge">AI 设置</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体工作区 -->
+    <main class="workspace-main">
+      <!-- 左侧可折叠嵌套大纲树 -->
+      <aside id="outlineSidebar" class="outline-sidebar">
+        <div class="sidebar-header">
+          <span>章节与子块大纲</span>
+          <button id="btnToggleOutline" class="icon-btn" title="折叠/展开大纲">⟨</button>
+        </div>
+        <div id="outlineTree" class="outline-tree"></div>
+        <div class="sidebar-footer">
+          <button id="btnLoadDemo" class="btn btn-ghost btn-xs full-w">恢复《雾港编年史》示例</button>
+        </div>
+      </aside>
+      <button id="btnExpandOutline" class="expand-outline-btn hidden" title="展开大纲树">⟩</button>
+
+      <!-- 中央视图区 -->
+      <section class="center-stage">
+        <!-- 视图 1：故事画布 -->
+        <div id="view-story" class="stage-view active">
+          <div class="canvas-hud">
+            <div id="breadcrumbBar" class="breadcrumbs"></div>
+            <div class="hud-divider"></div>
+            <button id="btnCreateBlockModal" class="btn btn-accent btn-xs">+ 新建块</button>
+            <button id="btnCreateStoryEdgeModal" class="btn btn-ghost btn-xs">+ 手动连线</button>
+            <div class="hud-divider"></div>
+            <button id="btnStoryZoomOut" class="icon-btn" title="缩小">−</button>
+            <span id="storyZoomText" class="zoom-text">100%</span>
+            <button id="btnStoryZoomIn" class="icon-btn" title="放大">+</button>
+            <button id="btnStoryFit" class="btn btn-ghost btn-xs">适应视图</button>
+            <label class="toggle-chip" title="滚轮放大超过 130% 时，自动选中并定位下方故事块的详情与相关内容">
+              <input id="chkAutoFocusOnZoom" type="checkbox" checked />
+              <span>放大自动定位</span>
+            </label>
+          </div>
+
+          <div id="storyViewport" class="canvas-viewport dot-grid">
+            <div id="storyWorld" class="canvas-world">
+              <svg id="storyEdgeSvg" class="edge-svg"></svg>
+              <div id="storyNodesLayer" class="nodes-layer"></div>
+            </div>
+          </div>
+
+          <div id="semanticZoomHint" class="semantic-hint">语义缩放：当前显示简述层（放大 ≥130% 自动展开 Prompt 与原文细节）</div>
+        </div>
+
+        <!-- 视图 2：✍️ AI + 人工双轨撰写工作台 -->
+        <div id="view-writer" class="stage-view writer-view">
+          <div id="writerEmpty" class="empty-state hidden">
+            <p>请先在左侧大纲或故事画布选择一个故事块，开始人工与 AI 混写</p>
+            <button id="btnWriterEmptyCreate" class="btn btn-accent btn-sm">+ 新建第一个故事块</button>
+          </div>
+
+          <div id="writerBody" class="writer-body">
+            <div class="writer-hud">
+              <div class="writer-hud-title-group">
+                <span id="wrBlockIdBadge" class="id-badge">blk_1</span>
+                <span id="wrAuthBadge" class="auth-badge empty">未撰</span>
+                <span id="wrBreadcrumb" class="writer-breadcrumb">第一章</span>
+              </div>
+              <div class="writer-hud-actions">
+                <button id="btnWrPrevBlock" class="btn btn-ghost btn-xs" type="button" title="切换到同层上一块">← 上一块</button>
+                <button id="btnWrNextBlock" class="btn btn-ghost btn-xs" type="button" title="切换到同层下一块">下一块 →</button>
+                <button id="btnWrLocateCanvas" class="btn btn-ghost btn-xs" type="button" title="在故事画布定位此块">📍 画布</button>
+                <span class="hud-divider"></span>
+                <label class="writer-mode-label" title="决定导出及下游故事线引用时如何合并人工撰写与 AI 正文">
+                  <span>生效策略</span>
+                  <select id="wrContentMode" class="writer-mode-sel">
+                    <option value="human_first">人工优先（空白时用AI）</option>
+                    <option value="ai_first">AI优先（空白时用人工）</option>
+                    <option value="merge">人工 + AI 拼合导出</option>
+                  </select>
+                </label>
+                <button id="btnWrFocusToggle" class="btn btn-ghost btn-xs" type="button" title="折叠右侧 AI 对照区，进入专注手写模式">专注手写</button>
+                <span id="wrWordStats" class="writer-word-stats">人工 0 · AI 0 字</span>
+              </div>
+            </div>
+
+            <div id="writerSplit" class="writer-split">
+              <!-- 左侧：人工撰写主区 + 人工总结区 -->
+              <div class="writer-human-col">
+                <div class="writer-col-head">
+                  <div class="writer-col-title">
+                    <span class="accent-green">✍️ 人工撰写区</span>
+                    <span class="writer-lock-hint">亲笔正文 · AI 永不自动覆盖</span>
+                  </div>
+                  <div class="writer-col-btns">
+                    <span id="wrHumanCount" class="char-counter">0 字</span>
+                    <button id="btnWrContinueFromHuman" class="btn btn-accent btn-xs" type="button" title="让 AI 紧贴你已写的末尾继续往下写（进入 Diff 对比，不直接覆盖）">🤖 AI 承接续写</button>
+                    <button id="btnWrPullAiReplace" class="btn btn-ghost btn-xs" type="button" title="把右侧 AI 正文复制到人工撰写区">← 采纳AI稿</button>
+                    <button id="btnWrPullAiAppend" class="btn btn-ghost btn-xs" type="button" title="把右侧 AI 正文追加到人工撰写区末尾">← 追加AI稿</button>
+                  </div>
+                </div>
+
+                <!-- 人工撰写区划词局部 AI 改写工具栏 -->
+                <div id="wrSelRewriteBar" class="sel-rewrite-bar hidden">
+                  <div class="sel-bar-top">
+                    <span id="wrSelCountBadge" class="sel-count-badge">已选 0 字</span>
+                    <button type="button" class="chip-btn" data-wr-rw-mode="expand">扩写细节</button>
+                    <button type="button" class="chip-btn" data-wr-rw-mode="polish">润色文风</button>
+                    <button type="button" class="chip-btn" data-wr-rw-mode="condense">精简节奏</button>
+                    <button type="button" class="chip-btn" data-wr-rw-mode="rewrite">重写此段</button>
+                    <button type="button" id="btnWrSelCloseBar" class="icon-btn" title="隐藏划词工具栏">✕</button>
+                  </div>
+                  <div class="sel-bar-custom">
+                    <input id="wrSelCustomInst" type="text" placeholder="输入局部修改要求（仅改选中片段并先做 Diff 对比）" />
+                    <button id="btnWrSelCustomGo" type="button" class="btn btn-accent btn-xs">局部改写</button>
+                  </div>
+                </div>
+
+                <!-- 大屏流式输出预览 -->
+                <div id="wrStreamBox" class="stream-card hidden">
+                  <div class="stream-card-head">
+                    <span class="stream-live-pill"><span class="pulse-dot"></span><span id="wrStreamTitle">流式生成中</span></span>
+                    <button id="btnWrCancelStream" class="btn btn-danger btn-xs" type="button">⏹ 停止生成</button>
+                  </div>
+                  <details id="wrStreamReasonWrap" class="chat-reasoning hidden">
+                    <summary>查看实时思考过程</summary>
+                    <div id="wrStreamReason" class="chat-reasoning-body"></div>
+                  </details>
+                  <pre id="wrStreamText" class="stream-preview-text"></pre>
+                </div>
+
+                <!-- 大屏候选稿 Diff 审阅卡 -->
+                <div id="wrCandidateReviewBox" class="candidate-card hidden"></div>
+
+                <textarea id="wrHumanContent" class="writer-prose-area" placeholder="在这里不受打扰地亲笔撰写正文...&#10;&#10;• 在正文中拖选文字，即可让 AI 局部扩写/润色/改写，并先做 Diff 对比再替换；&#10;• 写到一半卡壳时，点上方「🤖 AI 承接续写」，AI 会紧贴你的末尾续写。"></textarea>
+
+                <!-- 人工总结编写区 -->
+                <div class="writer-human-summary-box">
+                  <div class="writer-subbox-head">
+                    <span class="accent-green">✍ 人工总结编写区 <span class="writer-lock-hint">（核心伏笔与剧情定调 · AI 永不覆盖）</span></span>
+                    <div class="writer-col-btns">
+                      <select id="wrSummaryMode" class="writer-mode-sel compact" title="下游故事线与导出时采用哪份总结">
+                        <option value="human_first">总结: 人工优先</option>
+                        <option value="ai_first">总结: AI优先</option>
+                        <option value="merge">总结: 人工+AI合并</option>
+                      </select>
+                      <button id="btnWrPullAiSum" class="link-btn" type="button" title="将右侧 AI 简述复制到人工总结区">← 复制AI总结</button>
+                      <span id="wrHumanSumCount" class="char-counter">0 字</span>
+                    </div>
+                  </div>
+                  <textarea id="wrHumanSummary" rows="3" placeholder="亲自提炼本块的核心事件、人物心理变化、道具线索与长线伏笔，将作为高权重上下文传给后续章节..."></textarea>
+                </div>
+              </div>
+
+              <!-- 右侧：AI 协同生成正文区 + AI 自动总结区 + 生效预览 -->
+              <div class="writer-ai-col">
+                <div class="writer-ai-card">
+                  <div class="writer-subbox-head">
+                    <span class="accent-sky">🎯 创作 Prompt &amp; 上下文控制</span>
+                    <button id="btnWrPreviewCtx" class="link-btn" type="button">预览发送上下文</button>
+                  </div>
+                  <textarea id="wrPrompt" rows="3" placeholder="给 AI 的写作要求（支持 @块ID:full 精准拉取指定块全文）..."></textarea>
+                  <div class="action-bar-row">
+                    <button id="btnWrAiGenerate" class="btn btn-accent btn-xs flex-1" type="button">🤖 AI 沿故事线生成（写入 AI 区）</button>
+                    <button id="btnWrAiStop" class="btn btn-danger btn-xs hidden" type="button">⏹ 停止</button>
+                  </div>
+                </div>
+
+                <div class="writer-ai-card flex-grow-card">
+                  <div class="writer-subbox-head">
+                    <span>🤖 AI 生成正文区</span>
+                    <div class="writer-col-btns">
+                      <span id="wrAiCount" class="char-counter">0 字</span>
+                      <button id="btnWrPushHumanToAi" class="link-btn" type="button" title="把左侧人工正文同步到 AI 区作为基线">人工→同步此区</button>
+                    </div>
+                  </div>
+                  <textarea id="wrAiContent" class="writer-ai-textarea" rows="9" placeholder="AI 生成的参考稿或初稿将落在此处，与左侧人工区完全隔离，可随时对照挑句或一键采纳..."></textarea>
+                </div>
+
+                <div class="writer-ai-card">
+                  <div class="writer-subbox-head">
+                    <span>🤖 AI 自动简述区</span>
+                    <button id="btnWrAiSummaryOnly" class="link-btn" type="button">AI 按生效正文生成简述</button>
+                  </div>
+                  <textarea id="wrAiSummary" rows="3" placeholder="AI 依据生效正文生成的简述（仅写入此处，绝不会覆盖左侧人工总结）..."></textarea>
+                </div>
+
+                <details class="writer-eff-preview">
+                  <summary>查看最终生效版本（下游传承 &amp; 导出预览）</summary>
+                  <div class="writer-eff-body">
+                    <div class="writer-eff-lbl">最终生效总结：</div>
+                    <div id="wrEffSummaryPreview" class="writer-eff-text"></div>
+                    <div class="writer-eff-lbl" style="margin-top:6px">最终生效正文：</div>
+                    <div id="wrEffContentPreview" class="writer-eff-text"></div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 视图 2：人物关系链 -->
+        <div id="view-characters" class="stage-view">
+          <div class="canvas-hud">
+            <span class="hud-title">人物关系链画布</span>
+            <div class="hud-divider"></div>
+            <button id="btnCreateCharModal" class="btn btn-accent btn-xs">+ 新建人物</button>
+            <button id="btnCreateCharEdgeModal" class="btn btn-ghost btn-xs">+ 新建关系线</button>
+            <div class="hud-divider"></div>
+            <button id="btnCharZoomOut" class="icon-btn">−</button>
+            <span id="charZoomText" class="zoom-text">100%</span>
+            <button id="btnCharZoomIn" class="icon-btn">+</button>
+            <button id="btnCharFit" class="btn btn-ghost btn-xs">适应视图</button>
+          </div>
+
+          <div id="charViewport" class="canvas-viewport dot-grid">
+            <div id="charWorld" class="canvas-world">
+              <svg id="charEdgeSvg" class="edge-svg"></svg>
+              <div id="charNodesLayer" class="nodes-layer"></div>
+            </div>
+          </div>
+
+          <div id="charTraceDock" class="trace-dock hidden">
+            <div class="trace-dock-header">
+              <span id="charTraceTitle">人物情节回溯</span>
+              <div class="trace-dock-actions">
+                <button id="btnEditActiveChar" class="btn btn-ghost btn-xs">编辑此人物</button>
+                <button id="btnCloseCharTrace" class="icon-btn">✕</button>
+              </div>
+            </div>
+            <div id="charTraceList" class="trace-cards"></div>
+          </div>
+        </div>
+
+        <!-- 视图 3：地点 2D 可缩放版图 -->
+        <div id="view-locations" class="stage-view">
+          <div class="canvas-hud">
+            <span class="hud-title">世界地点 2D 版图</span>
+            <div class="hud-divider"></div>
+            <button id="btnCreateLocModal" class="btn btn-accent btn-xs">+ 新建地点</button>
+            <button id="btnCreateLocEdgeModal" class="btn btn-ghost btn-xs">+ 新建路线</button>
+            <div class="hud-divider"></div>
+            <button id="btnLocZoomOut" class="icon-btn">−</button>
+            <span id="locZoomText" class="zoom-text">100%</span>
+            <button id="btnLocZoomIn" class="icon-btn">+</button>
+            <button id="btnLocFit" class="btn btn-ghost btn-xs">适应版图</button>
+            <span id="locCursorCoord" class="coord-badge">坐标: (0, 0)</span>
+          </div>
+
+          <div id="locViewport" class="canvas-viewport map-grid">
+            <div id="locWorld" class="canvas-world">
+              <svg id="locEdgeSvg" class="edge-svg"></svg>
+              <div id="locNodesLayer" class="nodes-layer"></div>
+            </div>
+          </div>
+
+          <div id="locTraceDock" class="trace-dock hidden">
+            <div class="trace-dock-header">
+              <span id="locTraceTitle">地点发生情节回溯</span>
+              <div class="trace-dock-actions">
+                <button id="btnEditActiveLoc" class="btn btn-ghost btn-xs">编辑此地点</button>
+                <button id="btnCloseLocTrace" class="icon-btn">✕</button>
+              </div>
+            </div>
+            <div id="locTraceList" class="trace-cards"></div>
+          </div>
+        </div>
+
+        <!-- 视图 4：🧰 物件设定及其他设定编辑 -->
+        <div id="view-settings" class="stage-view settings-view">
+          <div class="settings-toolbar">
+            <div class="settings-kind-pills">
+              <button id="btnSetFilterAll" type="button" class="search-scope-pill active" data-set-kind="all">全部 (0)</button>
+              <button id="btnSetFilterItem" type="button" class="search-scope-pill" data-set-kind="item">🗡️ 物件设定 (0)</button>
+              <button id="btnSetFilterOther" type="button" class="search-scope-pill" data-set-kind="other">📜 其他设定 (0)</button>
+            </div>
+            <div class="settings-filter-controls">
+              <select id="setFilterCat" title="按分类筛选"></select>
+              <select id="setFilterHolder" title="按持有者/关联人物筛选"></select>
+              <input id="setFilterQuery" type="text" placeholder="搜索物件名、功能、持有者或设定..." />
+            </div>
+            <div class="settings-create-btns">
+              <button id="btnCreateItemSetting" type="button" class="btn btn-accent btn-xs">+ 新建物件设定</button>
+              <button id="btnCreateOtherSetting" type="button" class="btn btn-ghost btn-xs">+ 新建其他设定</button>
+            </div>
+          </div>
+
+          <div class="settings-split">
+            <div id="settingsCardList" class="settings-list-col"></div>
+
+            <div class="settings-editor-col">
+              <div id="settingsEditorEmpty" class="empty-state">
+                <p>选择左侧条目开始编辑，或新建一条特殊物件 / 世界观设定</p>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                  <button id="btnEmptyCreateItem" type="button" class="btn btn-accent btn-sm">+ 新建物件设定</button>
+                  <button id="btnEmptyCreateOther" type="button" class="btn btn-ghost btn-sm">+ 新建其他设定</button>
+                </div>
+              </div>
+
+              <div id="settingsEditorBody" class="settings-editor-body hidden">
+                <div class="settings-editor-head">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <span id="setEditIdBadge" class="id-badge">set_1</span>
+                    <select id="setEditKind" class="writer-mode-sel">
+                      <option value="item">🗡️ 物件设定（特殊物件/道具/文献）</option>
+                      <option value="other">📜 其他设定（规则/势力/体系/历史）</option>
+                    </select>
+                  </div>
+                  <div style="display:flex;gap:6px">
+                    <button id="btnSaveSettingNow" type="button" class="btn btn-primary-soft btn-xs">保存修改</button>
+                    <button id="btnDeleteSettingNow" type="button" class="btn btn-danger-soft btn-xs">删除</button>
+                  </div>
+                </div>
+
+                <div class="two-col" style="grid-template-columns:1.4fr 1fr">
+                  <div class="form-row">
+                    <label>名称</label>
+                    <div class="title-color-row">
+                      <input id="setEditName" type="text" placeholder="例如：裂纹黄铜罗盘 / 雾港宵禁条例" />
+                      <input id="setEditColor" type="color" value="#14B8A6" title="主题色" />
+                    </div>
+                  </div>
+                  <div class="form-row">
+                    <label>分类标签</label>
+                    <input id="setEditCategory" type="text" list="settingCategoryPresets" placeholder="如：关键道具 / 特殊文献 / 世界规则" />
+                    <datalist id="settingCategoryPresets">
+                      <option value="关键道具"></option>
+                      <option value="特殊文献 / 证物"></option>
+                      <option value="法宝 / 神器"></option>
+                      <option value="武器 / 装备"></option>
+                      <option value="世界规则"></option>
+                      <option value="势力 / 组织"></option>
+                      <option value="力量 / 修炼体系"></option>
+                      <option value="历史事件 / 禁忌"></option>
+                    </datalist>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <label id="setEditFuncLabel" class="accent-sky">特殊物件功能 / 能力效果</label>
+                  <textarea id="setEditFunction" rows="3" placeholder="清晰写明该物件的核心功能、触发条件、效果或规则摘要（AI 续写时将重点遵循）..."></textarea>
+                </div>
+
+                <div class="form-row">
+                  <label id="setEditHolderLabel" class="accent-green">持有者（关联人物 · 自动随持有者注入 AI 上下文）</label>
+                  <div id="setHolderActivePills" class="active-entity-pills"></div>
+                  <div id="setHolderMultiGrid" class="char-multi-grid"></div>
+                </div>
+
+                <div class="two-col" style="grid-template-columns:1.3fr 1fr">
+                  <div class="form-row">
+                    <label>持有者补充说明 / 流转记录</label>
+                    <input id="setEditHolderNotes" type="text" placeholder="如：原属苏衡，霜降夜转交林砚 / 当前处于失踪状态" />
+                  </div>
+                  <div class="form-row">
+                    <label>所在 / 关联地点（可选）</label>
+                    <select id="setEditLocation"></select>
+                  </div>
+                </div>
+
+                <div class="form-row">
+                  <label id="setEditDescLabel">物件设定详述（外观、来历、触发条件、代价与伏笔）</label>
+                  <textarea id="setEditDescription" rows="7" placeholder="写下该物件或设定的完整细节、起源背景、限制代价、隐藏秘密与后续伏笔..."></textarea>
+                </div>
+
+                <div class="form-row">
+                  <div class="label-with-tool">
+                    <label>出场与关联故事块回溯</label>
+                    <span id="setTraceCount" class="char-counter">0 个故事块</span>
+                  </div>
+                  <div id="setTraceBlockList" class="setting-trace-list"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 视图 5：时间线与多维线索检索 -->
+        <div id="view-timeline" class="stage-view timeline-view">
+          <div class="timeline-filter-bar">
+            <div class="filter-item">
+              <label>按人物查找</label>
+              <select id="tlFilterChar"></select>
+            </div>
+            <div class="filter-item">
+              <label>按地点查找</label>
+              <select id="tlFilterLoc"></select>
+            </div>
+            <div class="filter-item">
+              <label>时间序区间</label>
+              <div class="range-pair">
+                <input id="tlFilterMin" type="number" placeholder="最小" />
+                <span>~</span>
+                <input id="tlFilterMax" type="number" placeholder="最大" />
+              </div>
+            </div>
+            <div class="filter-item filter-grow">
+              <label>关键词检索</label>
+              <input id="tlFilterQuery" type="text" placeholder="搜索标题、简述、Prompt、正文或时间标签..." />
+            </div>
+            <button id="btnResetTimelineFilter" class="btn btn-ghost btn-sm">重置筛选</button>
+          </div>
+          <div id="timelineList" class="timeline-list"></div>
+        </div>
+
+        <!-- 悬停线名气泡 & 连线编辑条 -->
+        <div id="edgeHoverTooltip" class="edge-tooltip hidden"></div>
+        <div id="edgeEditorBar" class="edge-editor-bar hidden">
+          <span class="edge-bar-tag">编辑连线</span>
+          <input id="edgeEditLabel" type="text" placeholder="线名（悬停显示）" />
+          <input id="edgeEditColor" type="color" value="#38BDF8" title="连线颜色" />
+          <label class="toggle-chip">
+            <input id="edgeEditDirected" type="checkbox" checked />
+            <span>箭头</span>
+          </label>
+          <button id="btnEdgeResetCurve" class="btn btn-ghost btn-xs">重置弯曲</button>
+          <button id="btnEdgeDelete" class="btn btn-danger btn-xs">删除线</button>
+          <button id="btnEdgeCloseBar" class="icon-btn">✕</button>
+        </div>
+      </section>
+
+      <!-- 右侧双面板：实时模型控制条 + 块编辑 & AI 互动调线 -->
+      <aside class="right-panel">
+        <div class="ai-quick-bar">
+          <div class="quick-bar-row">
+            <select id="quickProviderSel" class="quick-provider-sel" title="切换 AI 提供商">
+              <option value="deepseek">DeepSeek</option>
+              <option value="gemini">Gemini</option>
+              <option value="claude">Claude</option>
+              <option value="qwen">Qwen 千问</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Ollama</option>
+              <option value="custom">自定义</option>
+            </select>
+            <select id="quickModelSel" class="quick-model-sel" title="选择模型（支持实时拉取）"></select>
+            <button id="btnQuickManualModel" class="icon-btn" title="手动输入模型 ID">✎</button>
+            <button id="btnQuickDetectModels" class="icon-btn" title="实时拉取可用模型与能力">↻</button>
+          </div>
+          <div class="quick-bar-row">
+            <span class="quick-lbl">思考</span>
+            <select id="quickThinkingSel" class="quick-thinking-sel" title="根据当前模型动态切换思考等级"></select>
+            <button id="btnQuickProbe" class="btn btn-ghost btn-xs" title="发送轻量实测请求，检测当前模型/思考等级/缓存支持">实测</button>
+            <span id="quickCapBadge" class="cap-pill">未检测</span>
+          </div>
+        </div>
+
+        <div class="right-tabs">
+          <button class="right-tab active" data-rtab="inspector">块编辑 &amp; 链式上下文</button>
+          <button class="right-tab" data-rtab="chat">AI 互动 &amp; 自动调线</button>
+        </div>
+
+        <!-- 右侧面板 1：块检查器 -->
+        <div id="rtab-inspector" class="right-pane active">
+          <div id="inspectorEmpty" class="empty-state hidden">
+            <p>当前尚未选中任何故事块</p>
+            <button id="btnEmptyCreateBlock" class="btn btn-accent btn-sm">+ 新建第一个故事块</button>
+          </div>
+
+          <div id="inspectorBody" class="inspector-body">
+            <div class="inspector-head-row">
+              <span id="inspBlockIdBadge" class="id-badge">blk_1</span>
+              <div class="insp-head-btns">
+                <button id="btnOpenInWriter" class="btn btn-emerald btn-xs" title="打开中央大屏人工撰写工作台">✍ 撰写区</button>
+                <button id="btnDrillIntoBlock" class="btn btn-ghost btn-xs" title="进入该块的子块画布">进入子块</button>
+                <button id="btnAddChildBlock" class="btn btn-ghost btn-xs" title="在此块下新建子块">+ 子块</button>
+                <button id="btnDeleteBlock" class="btn btn-danger-soft btn-xs" title="删除该块及子块">删除</button>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>块标题</label>
+              <div class="title-color-row">
+                <input id="inspTitle" type="text" placeholder="章节或场景标题" />
+                <input id="inspColor" type="color" value="#6366F1" title="块主题色" />
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div class="form-row">
+                <label>时间标签 <button id="btnJumpTimelineView" class="link-btn" type="button">按时间线查</button></label>
+                <input id="inspTimelineLabel" type="text" placeholder="如：霜降夜 22:00" />
+              </div>
+              <div class="form-row">
+                <label>时间排序号</label>
+                <input id="inspTimelineOrder" type="number" value="10" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label>
+                发生地点
+                <button id="btnJumpLocOnMap" class="link-btn" type="button">在版图查看</button>
+              </label>
+              <select id="inspLocationSelect"></select>
+            </div>
+
+            <div class="form-row">
+              <label>参与人物（点击已选胶囊可单独查看人物经历）</label>
+              <div id="inspCharActivePills" class="active-entity-pills"></div>
+              <div id="inspCharMultiGrid" class="char-multi-grid"></div>
+            </div>
+
+            <div class="form-row">
+              <label>
+                关联物件与设定（点击已选胶囊可快速查看）
+                <button id="btnJumpSettingsView" class="link-btn" type="button">管理设定</button>
+              </label>
+              <div id="inspSettingActivePills" class="active-entity-pills"></div>
+              <div id="inspSettingMultiGrid" class="char-multi-grid"></div>
+            </div>
+
+            <div class="form-row">
+              <div class="label-with-tool">
+                <label class="accent-sky">创作 Prompt（@块ID:full 精准拉取原文细节）</label>
+                <div class="ref-insert-wrap">
+                  <select id="inspRefPicker" class="ref-picker"></select>
+                  <button id="btnInsertRef" class="btn btn-ghost btn-xs" type="button">插入原文引用</button>
+                </div>
+              </div>
+              <textarea id="inspPrompt" rows="4" placeholder="写下这一块要发生的核心剧情、氛围、对话指令..."></textarea>
+            </div>
+
+            <div class="action-bar-row">
+              <button id="btnSaveBlockFields" class="btn btn-ghost btn-sm">应用块修改</button>
+              <button id="btnAiGenerateBlock" class="btn btn-accent btn-sm flex-1">
+                AI 沿故事线续写（自动写简述）
+              </button>
+              <button id="btnAiStopBlock" class="btn btn-danger btn-sm hidden" title="立即中止当前流式生成">⏹ 停止</button>
+            </div>
+
+            <!-- 链式上下文诊断卡 -->
+            <div class="context-card">
+              <div class="context-card-top">
+                <span id="ctxDiagCounts">上游简述块: 0 | 指定原文块: 0</span>
+                <button id="btnPreviewCompiledCtx" class="link-btn" type="button">预览发送内容</button>
+              </div>
+              <div id="ctxDiagTokens" class="context-card-sub">预计发送 Token: ~0</div>
+            </div>
+
+            <!-- 实时 SSE 流式输出卡 -->
+            <div id="blockStreamBox" class="stream-card hidden">
+              <div class="stream-card-head">
+                <span class="stream-live-pill"><span class="pulse-dot"></span><span id="blkStreamTitle">流式生成中</span></span>
+                <button id="btnCancelStreamCard" class="btn btn-danger btn-xs" type="button">⏹ 停止生成</button>
+              </div>
+              <details id="blkStreamReasonWrap" class="chat-reasoning hidden">
+                <summary>查看实时思考过程</summary>
+                <div id="blkStreamReason" class="chat-reasoning-body"></div>
+              </details>
+              <pre id="blkStreamText" class="stream-preview-text"></pre>
+            </div>
+
+            <!-- 非破坏性候选稿 Diff 审阅卡 -->
+            <div id="candidateReviewBox" class="candidate-card hidden"></div>
+
+            <!-- 双轨生效策略（简明切换） -->
+            <div class="two-col">
+              <div class="form-row">
+                <label>正文生效策略</label>
+                <select id="inspContentMode">
+                  <option value="human_first">人工优先</option>
+                  <option value="ai_first">AI 优先</option>
+                  <option value="merge">人工 + AI 拼合</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label>总结生效策略</label>
+                <select id="inspSummaryMode">
+                  <option value="human_first">人工优先</option>
+                  <option value="ai_first">AI 优先</option>
+                  <option value="merge">人工 + AI 合并</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- ✍ 人工总结编写区 -->
+            <div class="form-row">
+              <div class="label-with-tool">
+                <label class="accent-green">✍ 人工总结编写区（伏笔锚点 · 不被AI覆盖）</label>
+                <button id="btnInspCopyAiSum" class="link-btn" type="button" title="复制下方 AI 简述到人工总结区">← 复制AI</button>
+              </div>
+              <textarea id="inspHumanSummary" rows="2" placeholder="手写核心事件与伏笔定调（下游上下文优先采用）..."></textarea>
+            </div>
+
+            <!-- 🤖 AI 自动简述区 -->
+            <div class="form-row">
+              <div class="label-with-tool">
+                <label class="accent-sky">🤖 AI 自动简述（仅回写此处）</label>
+                <button id="btnAiSummaryOnly" class="link-btn" type="button">AI 生成简述</button>
+              </div>
+              <textarea id="inspSummary" rows="2" placeholder="AI 根据生效正文生成的简述..."></textarea>
+            </div>
+
+            <!-- ✍ 人工 / 🤖 AI 双正文编辑区 -->
+            <div class="form-row">
+              <div class="label-with-tool prose-tabs-header">
+                <div class="prose-subtabs">
+                  <button id="btnInspProseHuman" type="button" class="prose-subtab active">✍ 人工正文</button>
+                  <button id="btnInspProseAi" type="button" class="prose-subtab">🤖 AI 正文</button>
+                </div>
+                <div class="prose-tools">
+                  <button id="btnInspCopyAiToHuman" class="link-btn" type="button" title="把 AI 正文采纳至人工正文区">← 采纳AI</button>
+                  <button id="btnInspOpenWriterFull" class="link-btn" type="button" title="切换到中央大屏双栏撰写工作台">大屏 ↗</button>
+                  <span id="inspContentCount" class="char-counter">0 字</span>
+                </div>
+              </div>
+
+              <!-- 划词局部改写浮动工具条 -->
+              <div id="selRewriteBar" class="sel-rewrite-bar hidden">
+                <div class="sel-bar-top">
+                  <span id="selCountBadge" class="sel-count-badge">已选 0 字</span>
+                  <button type="button" class="chip-btn" data-rw-mode="expand">扩写细节</button>
+                  <button type="button" class="chip-btn" data-rw-mode="polish">润色文风</button>
+                  <button type="button" class="chip-btn" data-rw-mode="condense">精简节奏</button>
+                  <button type="button" class="chip-btn" data-rw-mode="rewrite">重写此段</button>
+                  <button type="button" id="btnSelCloseBar" class="icon-btn" title="隐藏划词工具栏">✕</button>
+                </div>
+                <div class="sel-bar-custom">
+                  <input id="selCustomInst" type="text" placeholder="或输入自定义修改要求（如：改成对话冲突 / 加深压迫感）" />
+                  <button id="btnSelCustomGo" type="button" class="btn btn-accent btn-xs">局部改写</button>
+                </div>
+              </div>
+
+              <textarea id="inspHumanContent" rows="10" placeholder="亲笔撰写区正文（AI 永不自动覆盖，划选文字可局部 AI 改写）..."></textarea>
+              <textarea id="inspContent" rows="10" class="hidden" placeholder="AI 流式续写生成或参考正文（划选文字可局部改写）..."></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右侧面板 2：AI 互动讨论与自动调线 -->
+        <div id="rtab-chat" class="right-pane">
+          <div class="chat-toolbar">
+            <label class="toggle-chip" title="开启后，AI 返回调线 JSON 建议时将直接修改画布">
+              <input id="chkAutoApplyAi" type="checkbox" />
+              <span>自动应用 AI 调线</span>
+            </label>
+            <button id="btnClearChat" class="btn btn-ghost btn-xs">清空对话</button>
+          </div>
+
+          <div class="chat-quick-prompts">
+            <button class="chip-btn" data-prompt="请顺着当前选中块涉及的人物和地点，帮我梳理前面埋下的所有伏笔和线索。">顺人物/地点查线索</button>
+            <button class="chip-btn" data-prompt="请检查当前所有故事块的时间线先后顺序、人物动线与地点移动是否存在矛盾。">检查时间线逻辑</button>
+            <button class="chip-btn" data-prompt="请结合当前剧情为我设计下一个推进块（或子块），并给出与现有块的连线建议 JSON。">设计并自动连接下一块</button>
+          </div>
+
+          <div id="chatMessages" class="chat-messages"></div>
+
+          <!-- 聊天实时流式气泡 -->
+          <div id="chatStreamBubble" class="chat-msg assistant stream-chat-live hidden">
+            <div class="chat-msg-role" id="chatStreamRole">剧情顾问 AI（流式输出中...）</div>
+            <details id="chatStreamReasonWrap" class="chat-reasoning hidden">
+              <summary>查看实时思考过程</summary>
+              <div id="chatStreamReason" class="chat-reasoning-body"></div>
+            </details>
+            <div id="chatStreamText"></div>
+          </div>
+
+          <div class="chat-input-box">
+            <textarea id="chatInput" rows="3" placeholder="与 AI 讨论剧情、顺人物/时间线查找，或让它自动建块与调线（Ctrl+Enter 发送）..."></textarea>
+            <div class="chat-send-row">
+              <span class="chat-hint">上下文已按预算与关联度智能裁剪</span>
+              <div style="display:flex;gap:6px">
+                <button id="btnStopChat" class="btn btn-danger btn-sm hidden">⏹ 停止</button>
+                <button id="btnSendChat" class="btn btn-accent btn-sm">发送讨论</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- 底部提示条 -->
+    <div id="toastBanner" class="toast hidden"></div>
+
+    <!-- 通用弹窗遮罩 -->
+    <div id="modalBackdrop" class="modal-backdrop hidden">
+      <div id="modalDialog" class="modal-dialog">
+        <div class="modal-header">
+          <h3 id="modalTitle">标题</h3>
+          <button id="btnModalClose" class="icon-btn">✕</button>
+        </div>
+        <div id="modalContent" class="modal-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/state.js"></script>
+  <script src="js/canvas.js"></script>
+  <script src="js/worlds.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/writer.js"></script>
+  <script src="js/chat_ai.js"></script>
+  <script src="js/search_git.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

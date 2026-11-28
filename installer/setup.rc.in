@@ -1,0 +1,34 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "setup_resource.h"
+
+IDI_SETUP_ICON ICON "StoryGraphStudio.ico"
+IDR_PAYLOAD    RCDATA "payload.sgpak"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 0,2,2,0
+ PRODUCTVERSION 0,2,2,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "StoryGraph Studio\0"
+            VALUE "FileDescription", "StoryGraph Studio v0.2.2 Setup\0"
+            VALUE "FileVersion", "0.2.2.0\0"
+            VALUE "InternalName", "StoryGraphStudio_Setup.exe\0"
+            VALUE "OriginalFilename", "StoryGraphStudio_Setup_v0.2.2_x64.exe\0"
+            VALUE "ProductName", "StoryGraph Studio Installer\0"
+            VALUE "ProductVersion", "0.2.2.0\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
