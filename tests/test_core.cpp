@@ -538,6 +538,24 @@ int main() {
         std::filesystem::remove_all(tmp);
     }
 
+    // v0.2.4 hotfix: verify GitManager ignores .storygraph_backups/ and *.tmp.*
+    {
+        auto gtmp = std::filesystem::temp_directory_path() / "sg_test_gitignore_backups";
+        std::filesystem::remove_all(gtmp);
+        std::filesystem::create_directories(gtmp);
+        GitManager gm(gtmp);
+        std::string gout;
+        if (gm.init_repo(&gout)) {
+            std::ifstream ifs(gtmp / ".gitignore", std::ios::binary);
+            std::ostringstream oss;
+            oss << ifs.rdbuf();
+            std::string gi = oss.str();
+            assert(gi.find(".storygraph_backups/") != std::string::npos);
+            assert(gi.find("*.tmp.*") != std::string::npos);
+        }
+        std::filesystem::remove_all(gtmp);
+    }
+
     std::cout << "[PASS] All StoryGraph C++20 core unit tests passed! (estimated_tokens="
               << ctx.estimated_tokens << ")\n";
     return 0;

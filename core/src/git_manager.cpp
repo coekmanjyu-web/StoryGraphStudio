@@ -164,6 +164,42 @@ bool GitManager::is_repo() const {
     return std::filesystem::exists(repo_dir_ / ".git", ec);
 }
 
+namespace {
+void ensure_workspace_gitignore(const std::filesystem::path& repo_dir) {
+    std::error_code ec;
+    auto gi = repo_dir / ".gitignore";
+    std::string content;
+    if (std::filesystem::exists(gi, ec)) {
+        std::ifstream ifs(gi, std::ios::binary);
+        if (ifs) {
+            std::ostringstream oss;
+            oss << ifs.rdbuf();
+            content = oss.str();
+        }
+    }
+    const char* required[] = {
+        ".storygraph_local.json",
+        ".storygraph_backups/",
+        ".env",
+        "*.tmp",
+        "*.tmp.*",
+    };
+    bool modified = !std::filesystem::exists(gi, ec);
+    for (const char* line : required) {
+        if (content.find(line) == std::string::npos) {
+            if (!content.empty() && content.back() != '\n') content.push_back('\n');
+            content += line;
+            content.push_back('\n');
+            modified = true;
+        }
+    }
+    if (modified) {
+        std::ofstream ofs(gi, std::ios::binary | std::ios::trunc);
+        if (ofs) ofs << content;
+    }
+}
+} // namespace
+
 bool GitManager::init_repo(std::string* output) const {
     std::error_code ec;
     std::filesystem::create_directories(repo_dir_, ec);
@@ -177,19 +213,14 @@ bool GitManager::init_repo(std::string* output) const {
         if (run_git_args({"config", "--get", "user.email"}, tmp) != 0 || trim(tmp).empty()) {
             run_git_args({"config", "user.email", "author@storygraph.local"}, tmp);
         }
-        auto gi = repo_dir_ / ".gitignore";
-        if (!std::filesystem::exists(gi, ec)) {
-            std::ofstream ofs(gi, std::ios::binary);
-            if (ofs) {
-                ofs << ".storygraph_local.json\n.env\n*.tmp\n";
-            }
-        }
+        ensure_workspace_gitignore(repo_dir_);
     }
     if (output) *output = out;
     return rc == 0;
 }
 
 bool GitManager::snapshot(const std::string& message, std::string* output) const {
+    ensure_workspace_gitignore(repo_dir_);
     std::string out1, out2;
     int rc1 = run_git_args({"add", "-A"}, out1);
     if (rc1 != 0) {

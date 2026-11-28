@@ -481,6 +481,8 @@ void AppBackend::push_block_patch(const std::string& block_id) {
     env["type"] = "block_patched";
     env["block"] = std::move(item);
     env["lastReasoning"] = b.last_reasoning;
+    env["selectedBlockId"] = selected_block_id_;
+    env["currentParentId"] = current_parent_id_;
     env["dirty"] = dirty_;
     env["canUndo"] = !undo_stack_.empty();
     env["canRedo"] = !redo_stack_.empty();

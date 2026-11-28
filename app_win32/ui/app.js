@@ -98,10 +98,18 @@
       const prevTitle = idx >= 0 ? list[idx].title : '';
       if (idx >= 0) list[idx] = b;
       else list.push(b);
-      if (SG.maps && SG.maps.blocks) SG.maps.blocks.set(b.id, b);
+      if (SG.blockMap) SG.blockMap.set(b.id, b);
+      else SG.rebuildMaps();
       if (!SG.state.lastBlockReasonings) SG.state.lastBlockReasonings = {};
       if (msg.lastReasoning) SG.state.lastBlockReasonings[b.id] = msg.lastReasoning;
       else delete SG.state.lastBlockReasonings[b.id];
+
+      const prevSel = SG.state.project.selectedBlockId || '';
+      const prevParent = SG.state.project.currentParentId || '';
+      if (typeof msg.selectedBlockId === 'string') SG.state.project.selectedBlockId = msg.selectedBlockId;
+      if (typeof msg.currentParentId === 'string') SG.state.project.currentParentId = msg.currentParentId;
+      const selChanged = (prevSel !== SG.state.project.selectedBlockId) || (prevParent !== SG.state.project.currentParentId);
+
       SG.state.project.dirty = !!msg.dirty;
       if (typeof msg.canUndo === 'boolean') {
         SG.state.undo = {
@@ -112,9 +120,9 @@
         };
       }
       SG.renderTopbar();
-      if (prevTitle !== b.title) SG.renderOutlineTree();
+      if (prevTitle !== b.title || selChanged) SG.renderOutlineTree();
       SG.renderActiveCanvasOnly();
-      if (SG.state.project.selectedBlockId === b.id) SG.renderInspector();
+      if (SG.state.project.selectedBlockId === b.id || selChanged) SG.renderInspector();
     } else if (msg.type === 'dirty_changed') {
       SG.state.project.dirty = !!msg.dirty;
       if (typeof msg.canUndo === 'boolean') {
