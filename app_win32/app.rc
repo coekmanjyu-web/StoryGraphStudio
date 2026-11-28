@@ -19,11 +19,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "StoryGraph Studio\0"
             VALUE "FileDescription", "StoryGraph Studio - AI Novel Graph IDE\0"
-            VALUE "FileVersion", "0.2.4.0\0"
+            VALUE "FileVersion", "0.2.5.0\0"
             VALUE "InternalName", "StoryGraphStudio.exe\0"
             VALUE "OriginalFilename", "StoryGraphStudio.exe\0"
             VALUE "ProductName", "StoryGraph Studio\0"
-            VALUE "ProductVersion", "0.2.4.0\0"
+            VALUE "ProductVersion", "0.2.5.0\0"
         END
     END
     BLOCK "VarFileInfo"

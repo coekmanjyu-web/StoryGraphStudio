@@ -285,6 +285,7 @@ JsonValue setting_to_json(const LoreSetting& s) {
     j["kind"] = LoreSetting::normalize_kind(s.kind);
     j["name"] = s.name;
     j["category"] = s.category;
+    if (LoreSetting::normalize_kind(s.kind) == "foreshadow" || s.status == "resolved") j["status"] = LoreSetting::normalize_status(s.status);
     j["function_summary"] = s.function_summary;
     j["holder_ids"] = str_vec_to_json(s.holder_ids);
     j["holder_notes"] = s.holder_notes;
@@ -301,6 +302,7 @@ LoreSetting setting_from_json(const JsonValue& j) {
     s.kind = LoreSetting::normalize_kind(j.at_or_null("kind").as_string("item"));
     s.name = j.at_or_null("name").as_string();
     s.category = j.at_or_null("category").as_string();
+    s.status = LoreSetting::normalize_status(j.at_or_null("status").as_string("open"));
     s.function_summary = j.at_or_null("function_summary").as_string();
     s.holder_ids = str_vec_from_json(j.at_or_null("holder_ids"));
     s.holder_notes = j.at_or_null("holder_notes").as_string();

@@ -440,8 +440,10 @@ std::vector<SearchHit> AppBackend::search_project(const std::string& query, cons
     if ((scope == "all" || scope == "settings") && hits.size() < kMaxHits) {
         for (const auto& [_, st] : project_.settings) {
             if (hits.size() >= kMaxHits) break;
-            bool is_item = (LoreSetting::normalize_kind(st.kind) == "item");
-            try_field("setting", st.id, st.name, "name", is_item ? "物件名" : "设定名", st.name, "", st.category);
+            std::string skind = LoreSetting::normalize_kind(st.kind);
+            bool is_item = (skind == "item");
+            bool is_fs = (skind == "foreshadow");
+            try_field("setting", st.id, st.name, "name", is_fs ? "伏笔名" : (is_item ? "物件名" : "设定名"), st.name, "", st.category);
             try_field("setting", st.id, st.name, "category", "分类", st.category, "", st.category);
             try_field("setting", st.id, st.name, "function_summary", "核心功能/规则", st.function_summary, "", st.category);
             try_field("setting", st.id, st.name, "holder_notes", is_item ? "持有者说明" : "关联说明", st.holder_notes, "", st.category);
@@ -844,10 +846,14 @@ std::string AppBackend::create_setting_from_json(const JsonValue& payload) {
     LoreSetting st;
     st.id = next_id("set");
     st.kind = LoreSetting::normalize_kind(payload.at_or_null("kind").as_string("item"));
+    st.status = LoreSetting::normalize_status(payload.at_or_null("status").as_string("open"));
     bool is_item = (st.kind == "item");
-    st.name = payload.at_or_null("name").as_string(is_item ? "新物件设定" : "新世界观设定");
-    if (st.name.empty()) st.name = is_item ? "新物件设定" : "新世界观设定";
-    st.category = payload.at_or_null("category").as_string(is_item ? "关键道具" : "世界规则");
+    bool is_fs = (st.kind == "foreshadow");
+    std::string def_name = is_fs ? "新伏笔条目" : (is_item ? "新物件设定" : "新世界观设定");
+    std::string def_cat = is_fs ? "核心伏笔" : (is_item ? "关键道具" : "世界规则");
+    st.name = payload.at_or_null("name").as_string(def_name);
+    if (st.name.empty()) st.name = def_name;
+    st.category = payload.at_or_null("category").as_string(def_cat);
     st.function_summary = payload.at_or_null("functionSummary").as_string(
         payload.at_or_null("function_summary").as_string());
     st.holder_notes = payload.at_or_null("holderNotes").as_string(
@@ -898,6 +904,7 @@ bool AppBackend::update_setting_from_json(const JsonValue& payload, bool* change
     };
 
     if (payload.contains("kind")) set_str(st.kind, LoreSetting::normalize_kind(payload.at_or_null("kind").as_string(st.kind)));
+    if (payload.contains("status")) set_str(st.status, LoreSetting::normalize_status(payload.at_or_null("status").as_string(st.status)));
     if (payload.contains("name")) set_str(st.name, payload.at_or_null("name").as_string(st.name));
     if (payload.contains("category")) set_str(st.category, payload.at_or_null("category").as_string());
     if (payload.contains("functionSummary")) set_str(st.function_summary, payload.at_or_null("functionSummary").as_string());
@@ -1247,14 +1254,15 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
     }
     if (type == "create_setting") {
         std::string kind = LoreSetting::normalize_kind(msg.at_or_null("kind").as_string("item"));
-        push_undo_snapshot(kind == "item" ? "新建物件设定" : "新建其他设定");
+        std::string kind_lbl = (kind == "foreshadow") ? "伏笔条目" : (kind == "item" ? "物件设定" : "其他设定");
+        push_undo_snapshot("新建" + kind_lbl);
         std::string sid = create_setting_from_json(msg);
         push_full_state();
         JsonValue ack = JsonValue::object();
         ack["type"] = "setting_created";
         ack["id"] = sid;
         post_json_obj(ack);
-        push_toast(kind == "item" ? "已新建物件设定" : "已新建其他设定", false);
+        push_toast("已新建" + kind_lbl, false);
         return true;
     }
     if (type == "update_setting") {

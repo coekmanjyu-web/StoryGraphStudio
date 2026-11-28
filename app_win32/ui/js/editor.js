@@ -348,6 +348,8 @@
       : 'AI 沿故事线续写（自动写简述）';
     stopBtn.classList.toggle('hidden', !st.aiBusy);
     $('btnAiSummaryOnly').disabled = !!st.aiBusy;
+    const revBtn = $('btnAiReviewBlock');
+    if (revBtn) revBtn.disabled = !!st.aiBusy;
     $('btnInspCopyAiSum').disabled = !!st.aiBusy || SG.isBlankText(blk.summary);
     $('btnInspCopyAiToHuman').disabled = !!st.aiBusy || SG.isBlankText(blk.content);
 

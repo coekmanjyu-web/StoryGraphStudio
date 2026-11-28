@@ -626,6 +626,80 @@ bool AppBackend::apply_actions_json(const std::string& actions_json, std::string
     }
 }
 
+void AppBackend::start_review_block(const std::string& block_id) {
+    auto it = project_.blocks.find(block_id);
+    if (it == project_.blocks.end()) {
+        push_toast("请先选中一个故事块再进行审稿挑刺", true);
+        return;
+    }
+    if (ai_busy_) {
+        push_toast("已有 AI 任务运行中，请等待完成或先点击停止", true);
+        return;
+    }
+    const auto& blk = it->second;
+    if (StoryBlock::is_blank_text(blk.effective_content()) && StoryBlock::is_blank_text(blk.prompt)) {
+        push_toast("当前块尚无正文或创作指令，暂无法审稿", true);
+        return;
+    }
+
+    chat_history_.push_back({"user", "🔍 对故事块「" + blk.title + "」进行只读连贯性审稿与伏笔检查（绝不修改原稿）", "", "", false});
+    ai_busy_ = true;
+    ai_task_kind_ = "chat";
+    ai_target_block_id_ = block_id;
+    push_full_state();
+
+    CompileOptions opts;
+    opts.max_context_tokens = project_.ai_config.max_context_tokens;
+    auto compiled = ContextCompiler::compile_for_review(project_, block_id, opts);
+
+    ChatCompletionRequest req;
+    req.profile = active_profile();
+    req.cacheable_context = compiled.cacheable_context;
+    req.messages.push_back({"system", compiled.system_prompt});
+    req.messages.push_back({"user", compiled.user_prompt});
+
+    const uint64_t epoch = project_epoch_;
+    const std::string blk_title = blk.title;
+    execute_stream_with_refresh(
+        std::move(req),
+        "审稿挑刺：" + blk_title,
+        "chat",
+        "",
+        [this, epoch, blk_title](ChatCompletionResult res) {
+            ai_busy_ = false;
+            ai_task_kind_.clear();
+            ai_target_block_id_.clear();
+            if (epoch != project_epoch_) {
+                push_full_state();
+                return;
+            }
+            if (res.cancelled) {
+                if (!trim_str(res.content).empty() || !trim_str(res.reasoning_content).empty()) {
+                    UiChatEntry entry;
+                    entry.role = "assistant";
+                    entry.text = res.content + "\n\n（已手动停止审稿）";
+                    entry.reasoning = res.reasoning_content;
+                    chat_history_.push_back(std::move(entry));
+                }
+                push_full_state();
+                push_toast("已停止审稿挑刺", false);
+                return;
+            }
+            if (!res.ok) {
+                push_full_state();
+                push_toast(res.error_message, true);
+                return;
+            }
+            UiChatEntry entry;
+            entry.role = "assistant";
+            entry.text = "### 🔍 审稿报告 · " + blk_title + "\n\n" + res.content;
+            entry.reasoning = res.reasoning_content;
+            chat_history_.push_back(std::move(entry));
+            push_full_state();
+            push_toast("「" + blk_title + "」审稿挑刺完成（只读报告，未改动正文）", false);
+        });
+}
+
 void AppBackend::start_chat(const std::string& user_message, bool auto_apply) {
     if (trim_str(user_message).empty()) return;
     if (ai_busy_) {

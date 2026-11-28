@@ -152,19 +152,26 @@ struct Location {
 // 物件设定及其他世界观设定（存储特殊物件的功能、持有者、物件设定，以及其他规则/势力/体系设定）
 struct LoreSetting {
     std::string id;
-    std::string kind = "item";            // "item" (物件设定) | "other" (其他设定)
-    std::string name;                     // 物件名 / 设定名称
-    std::string category;                 // 分类，如 "关键道具"、"特殊文献"、"法宝神器"、"世界规则"、"势力组织"
-    std::string function_summary;         // 核心功能 / 能力 / 规则摘要
+    std::string kind = "item";            // "item" (物件设定) | "foreshadow" (伏笔账本) | "other" (其他设定)
+    std::string name;                     // 物件名 / 伏笔标题 / 设定名称
+    std::string category;                 // 分类，如 "关键道具"、"主线伏笔"、"世界规则"、"势力组织"
+    std::string status = "open";          // 伏笔状态："open" (未回收) | "resolved" (已回收)
+    std::string function_summary;         // 核心功能 / 伏笔触发条件 / 规则摘要
     std::vector<std::string> holder_ids;  // 持有者 / 关联人物 ID 列表（关联 Character）
-    std::string holder_notes;             // 持有者补充说明（如流转记录、非列表人物、当前归属状态）
+    std::string holder_notes;             // 持有者补充说明 / 埋设章节与流转记录
     std::string location_id;              // 所在/关联地点 ID（可选，关联 Location）
-    std::string description;              // 详细物件设定 / 背景起源 / 代价限制 / 其他设定正文
+    std::string description;              // 详细物件设定 / 伏笔真相与回收计划 / 世界观正文
     std::string accent_color = "#14B8A6"; // 主题色
     int order_index = 0;
 
     static std::string normalize_kind(const std::string& k) {
-        return (k == "other") ? "other" : "item";
+        if (k == "other") return "other";
+        if (k == "foreshadow") return "foreshadow";
+        return "item";
+    }
+
+    static std::string normalize_status(const std::string& s) {
+        return (s == "resolved") ? "resolved" : "open";
     }
 };
 

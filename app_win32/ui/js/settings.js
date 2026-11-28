@@ -5,7 +5,8 @@
   const $ = SG.$;
   const esc = SG.esc;
 
-  const normalizeKind = (k) => (k === 'other' ? 'other' : 'item');
+  const normalizeKind = (k) => (k === 'other' || k === 'foreshadow' ? k : 'item');
+  const normalizeStatus = (s) => (s === 'resolved' ? 'resolved' : 'open');
 
   SG.collectSettingEditorPayload = () => {
     const sid = SG.ui.settingBoundId;
@@ -18,6 +19,7 @@
       type: 'update_setting',
       id: sid,
       kind: normalizeKind($('setEditKind')?.value),
+      status: normalizeStatus($('setEditStatus')?.value),
       name: $('setEditName')?.value || '',
       category: $('setEditCategory')?.value || '',
       accentColor: $('setEditColor')?.value || '#14B8A6',
@@ -41,6 +43,7 @@
 
     const changed =
       normalizeKind(st.kind) !== payload.kind ||
+      normalizeStatus(st.status) !== payload.status ||
       (st.name || '') !== payload.name ||
       (st.category || '') !== payload.category ||
       (st.accentColor || '#14B8A6') !== payload.accentColor ||
@@ -54,6 +57,7 @@
 
     Object.assign(st, {
       kind: payload.kind,
+      status: payload.status,
       name: payload.name,
       category: payload.category,
       accentColor: payload.accentColor,
@@ -127,13 +131,17 @@
     const all = SG.state.settings || [];
     const itemCnt = all.filter((s) => normalizeKind(s.kind) === 'item').length;
     const otherCnt = all.filter((s) => normalizeKind(s.kind) === 'other').length;
+    const fsCnt = all.filter((s) => normalizeKind(s.kind) === 'foreshadow').length;
+    const fsOpenCnt = all.filter((s) => normalizeKind(s.kind) === 'foreshadow' && normalizeStatus(s.status) !== 'resolved').length;
 
     const pillAll = $('btnSetFilterAll');
     const pillItem = $('btnSetFilterItem');
     const pillOther = $('btnSetFilterOther');
+    const pillFs = $('btnSetFilterForeshadow');
     if (pillAll) pillAll.textContent = `全部 (${all.length})`;
     if (pillItem) pillItem.textContent = `🗡️ 物件设定 (${itemCnt})`;
     if (pillOther) pillOther.textContent = `📜 其他设定 (${otherCnt})`;
+    if (pillFs) pillFs.textContent = `🧵 伏笔账本 (${fsOpenCnt}/${fsCnt})`;
     document.querySelectorAll('[data-set-kind]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.setKind === (SG.ui.settingKindFilter || 'all'));
     });
@@ -148,16 +156,22 @@
     }
 
     listEl.innerHTML = filtered.map((s) => {
-      const isItem = normalizeKind(s.kind) === 'item';
+      const kind = normalizeKind(s.kind);
+      const isItem = kind === 'item';
+      const isFs = kind === 'foreshadow';
+      const isResolved = normalizeStatus(s.status) === 'resolved';
       const active = s.id === SG.ui.activeSettingId;
       const holders = (s.holderIds || [])
         .map((id) => SG.charMap.get(id)?.name)
         .filter(Boolean);
       const explicitCnt = (SG.state.blocks || []).filter((b) => (b.settingIds || []).includes(s.id)).length;
+      const defaultColor = isFs ? '#F59E0B' : (isItem ? '#14B8A6' : '#A78BFA');
+      const kindLabel = isFs ? '伏笔' : (isItem ? '物件' : '设定');
       return `
-        <div class="setting-card ${active ? 'active' : ''}" data-set-id="${esc(s.id)}" style="border-left-color:${esc(s.accentColor || (isItem ? '#14B8A6' : '#A78BFA'))}">
+        <div class="setting-card ${active ? 'active' : ''}" data-set-id="${esc(s.id)}" style="border-left-color:${esc(s.accentColor || defaultColor)}">
           <div class="setting-card-top">
-            <span class="setting-kind-tag ${isItem ? 'item' : 'other'}">${isItem ? '物件' : '设定'}</span>
+            <span class="setting-kind-tag ${isItem ? 'item' : 'other'}">${kindLabel}</span>
+            ${isFs ? `<span class="setting-cat-pill">${isResolved ? '✅ 已回收' : '⏳ 未回收'}</span>` : ''}
             ${s.category ? `<span class="setting-cat-pill">${esc(s.category)}</span>` : ''}
             <span class="setting-card-title">${esc(s.name || '未命名')}</span>
           </div>
@@ -229,9 +243,16 @@
     const same = SG.ui.settingBoundId === st.id;
     SG.ui.settingBoundId = st.id;
 
-    const isItem = normalizeKind(st.kind) === 'item';
+    const kind = normalizeKind(st.kind);
+    const isItem = kind === 'item';
+    const isFs = kind === 'foreshadow';
     $('setEditIdBadge').textContent = st.id;
-    if (!same || activeEl !== $('setEditKind')) $('setEditKind').value = normalizeKind(st.kind);
+    if (!same || activeEl !== $('setEditKind')) $('setEditKind').value = kind;
+    const statusSel = $('setEditStatus');
+    if (statusSel) {
+      statusSel.classList.toggle('hidden', !isFs);
+      if (!same || activeEl !== statusSel) statusSel.value = normalizeStatus(st.status);
+    }
     if (!same || activeEl !== $('setEditName')) $('setEditName').value = st.name || '';
     if (!same || activeEl !== $('setEditCategory')) $('setEditCategory').value = st.category || '';
     if (!same || activeEl !== $('setEditColor')) $('setEditColor').value = st.accentColor || (isItem ? '#14B8A6' : '#A78BFA');
@@ -371,19 +392,22 @@
       SG.send({
         type: 'create_setting',
         kind,
-        name: kind === 'item' ? '新特殊物件' : '新世界观设定',
-        category: kind === 'item' ? '关键道具' : '世界规则',
-        accentColor: kind === 'item' ? '#14B8A6' : '#A78BFA',
+        status: 'open',
+        name: kind === 'foreshadow' ? '新伏笔条目' : (kind === 'item' ? '新特殊物件' : '新世界观设定'),
+        category: kind === 'foreshadow' ? '核心伏笔' : (kind === 'item' ? '关键道具' : '世界规则'),
+        accentColor: kind === 'foreshadow' ? '#F59E0B' : (kind === 'item' ? '#14B8A6' : '#A78BFA'),
       });
     };
 
     $('btnCreateItemSetting')?.addEventListener('click', () => createNew('item'));
     $('btnCreateOtherSetting')?.addEventListener('click', () => createNew('other'));
+    $('btnCreateForeshadowSetting')?.addEventListener('click', () => createNew('foreshadow'));
     $('btnEmptyCreateItem')?.addEventListener('click', () => createNew('item'));
     $('btnEmptyCreateOther')?.addEventListener('click', () => createNew('other'));
+    $('btnEmptyCreateForeshadow')?.addEventListener('click', () => createNew('foreshadow'));
 
     [
-      'setEditKind', 'setEditName', 'setEditCategory', 'setEditColor',
+      'setEditKind', 'setEditStatus', 'setEditName', 'setEditCategory', 'setEditColor',
       'setEditFunction', 'setEditHolderNotes', 'setEditLocation', 'setEditDescription',
     ].forEach((id) => {
       const el = $(id);

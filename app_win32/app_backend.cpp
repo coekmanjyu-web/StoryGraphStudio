@@ -885,6 +885,10 @@ void AppBackend::handle_web_message(const std::string& raw_json) {
             start_generate_summary(msg.at_or_null("blockId").as_string(), false);
             return;
         }
+        if (type == "ai_review_block") {
+            start_review_block(msg.at_or_null("blockId").as_string());
+            return;
+        }
         if (type == "ai_chat") {
             start_chat(
                 msg.at_or_null("message").as_string(),
@@ -1060,6 +1064,7 @@ JsonValue AppBackend::build_full_state_json() const {
         JsonValue item = JsonValue::object();
         item["id"] = st.id;
         item["kind"] = LoreSetting::normalize_kind(st.kind);
+        item["status"] = LoreSetting::normalize_status(st.status);
         item["name"] = st.name;
         item["category"] = st.category;
         item["functionSummary"] = st.function_summary;

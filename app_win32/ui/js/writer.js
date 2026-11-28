@@ -256,6 +256,8 @@
     $('btnWrContinueFromHuman').disabled = !!st.aiBusy;
     $('btnWrAiGenerate').disabled = !!st.aiBusy;
     $('btnWrAiSummaryOnly').disabled = !!st.aiBusy;
+    const wrRev = $('btnWrAiReview');
+    if (wrRev) wrRev.disabled = !!st.aiBusy;
     $('btnWrAiStop').classList.toggle('hidden', !st.aiBusy);
 
     refreshWriterCounters(blk);
@@ -407,6 +409,14 @@
       if (!bid) return;
       SG.flushWriterEdits(false);
       SG.send({ type: 'ai_generate_summary', blockId: bid });
+    });
+
+    $('btnWrAiReview')?.addEventListener('click', () => {
+      const bid = SG.state.project.selectedBlockId;
+      if (!bid) return;
+      SG.flushWriterEdits(false);
+      if (SG.switchRightTab) SG.switchRightTab('chat');
+      SG.send({ type: 'ai_review_block', blockId: bid });
     });
 
     $('btnWrPreviewCtx')?.addEventListener('click', () => {

@@ -556,6 +556,83 @@ int main() {
         std::filesystem::remove_all(gtmp);
     }
 
+    // v0.2.5: Codex 自动提及识别 + 轻量伏笔账本 + 独立只读审稿编译器
+    {
+        NovelProject p5 = proj;
+        // 新增未显式关联到 blk_s2 的人物、地点与物件，在 blk_s2 正文/prompt 中提及
+        Character unlinked_char;
+        unlinked_char.id = "char_captain";
+        unlinked_char.name = "老船长陈伯";
+        unlinked_char.role = "知情人";
+        unlinked_char.profile = "守口如瓶，左手缺无名指";
+        p5.characters[unlinked_char.id] = unlinked_char;
+
+        Location unlinked_loc;
+        unlinked_loc.id = "loc_lighthouse";
+        unlinked_loc.name = "废弃灯塔";
+                unlinked_loc.description = "十年前沉船夜曾熄灯十分钟";
+        p5.locations[unlinked_loc.id] = unlinked_loc;
+
+        LoreSetting unlinked_item;
+        unlinked_item.id = "set_key";
+        unlinked_item.kind = "item";
+        unlinked_item.name = "黄铜密匙";
+        unlinked_item.function_summary = "开启灯塔底舱铁箱的唯一钥匙";
+        p5.settings[unlinked_item.id] = unlinked_item;
+
+        LoreSetting fs_open;
+        fs_open.id = "set_fs_open";
+        fs_open.kind = "foreshadow";
+        fs_open.status = "open";
+        fs_open.name = "灯塔熄灯十分钟之谜";
+        fs_open.category = "核心悬念";
+        fs_open.function_summary = "沉船当晚灯塔为何突然熄灯";
+        p5.settings[fs_open.id] = fs_open;
+
+        LoreSetting fs_resolved;
+        fs_resolved.id = "set_fs_done";
+        fs_resolved.kind = "foreshadow";
+        fs_resolved.status = "resolved";
+        fs_resolved.name = "已回收的旧船票伏笔";
+        fs_resolved.function_summary = "已在第一章揭晓";
+        p5.settings[fs_resolved.id] = fs_resolved;
+
+        p5.blocks["blk_s2"].prompt += " 提到老船长陈伯曾把黄铜密匙藏在废弃灯塔。";
+
+        // 1) 持久化往返验证 kind="foreshadow" 与 status="open"/"resolved"
+        auto fdir = std::filesystem::temp_directory_path() / "sg_test_v025_features";
+        std::filesystem::remove_all(fdir);
+        std::string ferr;
+        SG_CHECK(ProjectStore::save(p5, fdir, &ferr));
+        NovelProject p5_loaded;
+        SG_CHECK(ProjectStore::load(fdir, p5_loaded, &ferr));
+        SG_CHECK(p5_loaded.settings.at("set_fs_open").kind == "foreshadow");
+        SG_CHECK(p5_loaded.settings.at("set_fs_open").status == "open");
+        SG_CHECK(p5_loaded.settings.at("set_fs_done").status == "resolved");
+        std::filesystem::remove_all(fdir);
+
+        // 2) 自动提及识别 + 未回收伏笔自动注入稳定前缀
+        auto c5 = ContextCompiler::compile_for_block(p5_loaded, "blk_s2");
+        SG_CHECK(c5.cacheable_context.find("老船长陈伯") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("[自动提及]") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("废弃灯塔") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("黄铜密匙") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("灯塔熄灯十分钟之谜") != std::string::npos);
+        SG_CHECK(c5.cacheable_context.find("已回收的旧船票伏笔") == std::string::npos);
+
+        // 3) Chat 上下文也应包含未回收伏笔账本
+        std::string chat5 = ContextCompiler::build_chat_context(p5_loaded, "blk_s2");
+        SG_CHECK(chat5.find("灯塔熄灯十分钟之谜") != std::string::npos);
+
+        // 4) 独立只读审稿编译器不修改原块，输出含审稿准则与未回收伏笔
+        std::string before_content = p5_loaded.blocks["blk_s2"].content;
+        auto rev = ContextCompiler::compile_for_review(p5_loaded, "blk_s2");
+        SG_CHECK(rev.system_prompt.find("只读") != std::string::npos || rev.system_prompt.find("审稿") != std::string::npos);
+        SG_CHECK(rev.cacheable_context.find("灯塔熄灯十分钟之谜") != std::string::npos);
+        SG_CHECK(rev.user_prompt.find("待审稿") != std::string::npos || rev.user_prompt.find(p5_loaded.blocks["blk_s2"].title) != std::string::npos);
+        SG_CHECK(p5_loaded.blocks["blk_s2"].content == before_content);
+    }
+
     std::cout << "[PASS] All StoryGraph C++20 core unit tests passed! (estimated_tokens="
               << ctx.estimated_tokens << ")\n";
     return 0;

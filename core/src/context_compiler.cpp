@@ -132,15 +132,91 @@ std::string format_parent_section(const NovelProject& project, const StoryBlock&
     return oss.str();
 }
 
+std::string build_block_mention_haystack(const StoryBlock& target) {
+    std::string h;
+    h.reserve(target.title.size() + target.prompt.size() + target.content.size() +
+              target.human_content.size() + target.summary.size() + target.human_summary.size() + 16);
+    h += target.title; h.push_back('\n');
+    h += target.prompt; h.push_back('\n');
+    h += target.content; h.push_back('\n');
+    h += target.human_content; h.push_back('\n');
+    h += target.summary; h.push_back('\n');
+    h += target.human_summary;
+    return h;
+}
+
+bool name_mentioned_in_haystack(const std::string& haystack, const std::string& raw_name) {
+    size_t b = raw_name.find_first_not_of(" \t\r\n");
+    if (b == std::string::npos) return false;
+    size_t e = raw_name.find_last_not_of(" \t\r\n");
+    std::string name = raw_name.substr(b, e - b + 1);
+    if (name.size() < 2) return false;
+    return haystack.find(name) != std::string::npos;
+}
+
+std::vector<std::string> collect_effective_character_ids(
+    const NovelProject& project,
+    const StoryBlock& target,
+    std::set<std::string>* auto_mentioned_out = nullptr) {
+    std::vector<std::string> ordered;
+    std::set<std::string> seen;
+    for (const auto& cid : target.character_ids) {
+        if (project.characters.count(cid) && seen.insert(cid).second) {
+            ordered.push_back(cid);
+        }
+    }
+    const std::string hay = build_block_mention_haystack(target);
+    for (const auto& [cid, ch] : project.characters) {
+        if (seen.count(cid)) continue;
+        if (name_mentioned_in_haystack(hay, ch.name)) {
+            seen.insert(cid);
+            ordered.push_back(cid);
+            if (auto_mentioned_out) auto_mentioned_out->insert(cid);
+        }
+    }
+    return ordered;
+}
+
+std::string format_open_foreshadowings_section(const NovelProject& project) {
+    std::vector<const LoreSetting*> opens;
+    for (const auto& [sid, st] : project.settings) {
+        if (LoreSetting::normalize_kind(st.kind) == "foreshadow" &&
+            LoreSetting::normalize_status(st.status) != "resolved") {
+            opens.push_back(&st);
+        }
+    }
+    if (opens.empty()) return "";
+    std::sort(opens.begin(), opens.end(), [](const LoreSetting* a, const LoreSetting* b) {
+        if (a->order_index != b->order_index) return a->order_index < b->order_index;
+        return a->id < b->id;
+    });
+    std::ostringstream oss;
+    oss << "【全书未回收伏笔账本（跨百章防遗忘；如与本块有关可自然呼应，切勿擅自吃书或违背既定线索）】\n";
+    for (const auto* st : opens) {
+        oss << "- [未回收伏笔";
+        if (!st->category.empty()) oss << "·" << st->category;
+        oss << "] " << st->name;
+        if (!st->holder_notes.empty()) oss << " | 埋设/备注：" << st->holder_notes;
+        if (!st->function_summary.empty()) oss << " | 线索要点：" << st->function_summary;
+        if (!st->description.empty()) oss << " | 详情：" << st->description;
+        oss << "\n";
+    }
+    oss << "\n";
+    return oss.str();
+}
+
 std::string format_characters_section(const NovelProject& project, const StoryBlock& target) {
-    if (target.character_ids.empty()) return "";
+    std::set<std::string> auto_chars;
+    auto char_ids = collect_effective_character_ids(project, target, &auto_chars);
+    if (char_ids.empty()) return "";
     std::ostringstream oss;
     oss << "【本情节参与人物与关系】\n";
-    std::set<std::string> char_set(target.character_ids.begin(), target.character_ids.end());
-    for (const auto& cid : target.character_ids) {
+    std::set<std::string> char_set(char_ids.begin(), char_ids.end());
+    for (const auto& cid : char_ids) {
         auto cit = project.characters.find(cid);
         if (cit == project.characters.end()) continue;
-        oss << "- " << cit->second.name << "（" << cit->second.role << "）：" << cit->second.profile << "\n";
+        oss << "- " << cit->second.name << (auto_chars.count(cid) ? " [自动提及]" : "")
+            << "（" << cit->second.role << "）：" << cit->second.profile << "\n";
     }
     for (const auto& [eid, edge] : project.edges) {
         if (edge.domain == EdgeDomain::CharacterRel &&
@@ -157,20 +233,38 @@ std::string format_characters_section(const NovelProject& project, const StoryBl
 }
 
 std::string format_location_section(const NovelProject& project, const StoryBlock& target) {
-    if (target.location_id.empty()) return "";
-    auto lit = project.locations.find(target.location_id);
-    if (lit == project.locations.end()) return "";
+    std::vector<std::pair<std::string, bool>> loc_ids;
+    std::set<std::string> seen;
+    if (!target.location_id.empty() && project.locations.count(target.location_id)) {
+        seen.insert(target.location_id);
+        loc_ids.push_back({target.location_id, false});
+    }
+    const std::string hay = build_block_mention_haystack(target);
+    for (const auto& [lid, loc] : project.locations) {
+        if (seen.count(lid)) continue;
+        if (name_mentioned_in_haystack(hay, loc.name)) {
+            seen.insert(lid);
+            loc_ids.push_back({lid, true});
+        }
+    }
+    if (loc_ids.empty()) return "";
     std::ostringstream oss;
-    oss << "【发生地点】" << lit->second.name
-        << "（版图坐标：" << lit->second.map_coord.x << ", " << lit->second.map_coord.y << "）："
-        << lit->second.description << "\n";
-    for (const auto& [eid, edge] : project.edges) {
-        if (edge.domain == EdgeDomain::LocationRoute &&
-            (edge.source_id == target.location_id || edge.target_id == target.location_id)) {
-            std::string other_id = (edge.source_id == target.location_id) ? edge.target_id : edge.source_id;
-            auto oit = project.locations.find(other_id);
-            if (oit != project.locations.end()) {
-                oss << "  * 邻近路线：" << oit->second.name << "（" << edge.label << "）\n";
+    for (const auto& [lid, is_auto] : loc_ids) {
+        auto lit = project.locations.find(lid);
+        if (lit == project.locations.end()) continue;
+        oss << (is_auto ? "【提及地点 [自动提及]】" : "【发生地点】") << lit->second.name
+            << "（版图坐标：" << lit->second.map_coord.x << ", " << lit->second.map_coord.y << "）："
+            << lit->second.description << "\n";
+        if (!is_auto) {
+            for (const auto& [eid, edge] : project.edges) {
+                if (edge.domain == EdgeDomain::LocationRoute &&
+                    (edge.source_id == lid || edge.target_id == lid)) {
+                    std::string other_id = (edge.source_id == lid) ? edge.target_id : edge.source_id;
+                    auto oit = project.locations.find(other_id);
+                    if (oit != project.locations.end()) {
+                        oss << "  * 邻近路线：" << oit->second.name << "（" << edge.label << "）\n";
+                    }
+                }
             }
         }
     }
@@ -208,9 +302,10 @@ std::string format_settings_section(const NovelProject& project, const StoryBloc
         }
     }
 
-    // 2. 自动带入本块参与人物所持有的特殊物件（避免作者漏勾）
-    if (!target.character_ids.empty()) {
-        std::set<std::string> char_set(target.character_ids.begin(), target.character_ids.end());
+    // 2. 自动带入本块参与/提及人物所持有的特殊物件（避免作者漏勾）
+    auto eff_chars = collect_effective_character_ids(project, target);
+    if (!eff_chars.empty()) {
+        std::set<std::string> char_set(eff_chars.begin(), eff_chars.end());
         for (const auto& [sid, st] : project.settings) {
             if (seen.count(sid)) continue;
             if (LoreSetting::normalize_kind(st.kind) != "item") continue;
@@ -221,6 +316,19 @@ std::string format_settings_section(const NovelProject& project, const StoryBloc
                     break;
                 }
             }
+        }
+    }
+
+    // 3. Codex 自动提及识别：扫描当前块文本中出现的物件/设定名并自动注入
+    std::set<std::string> auto_mentioned_settings;
+    const std::string hay = build_block_mention_haystack(target);
+    for (const auto& [sid, st] : project.settings) {
+        if (seen.count(sid)) continue;
+        if (LoreSetting::normalize_kind(st.kind) == "foreshadow") continue;
+        if (name_mentioned_in_haystack(hay, st.name)) {
+            seen.insert(sid);
+            auto_mentioned_settings.insert(sid);
+            selected.push_back(&st);
         }
     }
 
@@ -603,6 +711,7 @@ CompiledContext ContextCompiler::compile_for_block(
     // 6b. 优先级 2：稳定世界背景（上级章节、参与人物与关系、地点与邻近路线、物件与其他设定 -> 进入 cacheable_context）
     std::string cache_world_sec;
     for (const std::string& raw_sec : {
+             format_open_foreshadowings_section(project),
              format_parent_section(project, target),
              format_characters_section(project, target),
              format_location_section(project, target),
@@ -780,7 +889,8 @@ CompiledContext ContextCompiler::build_rewrite_prompt(
     auto bit = project.blocks.find(block_id);
     if (bit != project.blocks.end()) {
         const auto& b = bit->second;
-        cache_ss << format_parent_section(project, b)
+        cache_ss << format_open_foreshadowings_section(project)
+                 << format_parent_section(project, b)
                  << format_characters_section(project, b)
                  << format_location_section(project, b)
                  << format_settings_section(project, b);
@@ -855,6 +965,8 @@ std::string ContextCompiler::build_chat_context(
     if (!project.global_style_prompt.empty()) {
         hdr << "【全局写作要求与铁律】" << project.global_style_prompt << "\n";
     }
+    std::string open_fs = format_open_foreshadowings_section(project);
+    if (!open_fs.empty()) hdr << open_fs;
 
     const StoryBlock* sel_blk = nullptr;
     if (!selected_block_id.empty()) {
@@ -1168,6 +1280,47 @@ std::vector<TraceHit> ContextCompiler::trace_by_timeline(const NovelProject& pro
         return a.block_id < b.block_id;
     });
     return hits;
+}
+
+CompiledContext ContextCompiler::compile_for_review(
+    const NovelProject& project,
+    const std::string& block_id,
+    const CompileOptions& opts) {
+    CompiledContext base = compile_for_block(project, block_id, opts);
+    auto it = project.blocks.find(block_id);
+    if (it == project.blocks.end()) return base;
+    const StoryBlock& target = it->second;
+
+    std::ostringstream sys;
+    sys << "你是严谨的长篇小说【只读连续性审稿编辑】，正在审校《" << project.title << "》。\n";
+    if (!project.global_style_prompt.empty()) {
+        sys << "【全局写作要求与铁律】\n" << project.global_style_prompt << "\n";
+    }
+    sys << "【审稿原则】你只负责挑刺、核查一致性并提出修改建议，绝不直接替作者重写整章。请严格对照下方设定与前文，按以下 4 项输出简明审稿报告（每项若无问题直接写“无明显问题”）：\n"
+        << "1. 人物 OOC 与动机核查：核对出场/提及人物的性格、口吻、核心秘密与关系链是否矛盾。\n"
+        << "2. 物件持有者 / 地点 / 时间线穿帮：核对物件归属、功能限制、空间位置与前文简述是否冲突。\n"
+        << "3. 伏笔账本与剧透红线：检查是否与未回收伏笔冲突、是否有自然呼应机会、是否越界提前剧透后续子场景。\n"
+        << "4. 节奏与文风建议：给出 2~3 条具体可执行的改稿建议。\n";
+    base.system_prompt = sys.str();
+
+    std::ostringstream dyn;
+    dyn << "【待审稿故事块】" << target.title;
+    if (!target.timeline_label.empty()) dyn << " | 时间：" << target.timeline_label;
+    dyn << "\n";
+    if (!StoryBlock::is_blank_text(target.prompt)) {
+        dyn << "【作者原定创作指令】\n" << target.prompt << "\n\n";
+    }
+    std::string boundary_sec = format_subsequent_siblings_boundary(project, target);
+    if (!boundary_sec.empty()) {
+        dyn << boundary_sec << "\n";
+    }
+    dyn << "【待审稿正文】\n" << target.effective_content() << "\n";
+    base.dynamic_user_prompt = dyn.str();
+    base.user_prompt = base.cacheable_context.empty()
+        ? base.dynamic_user_prompt
+        : (base.cacheable_context + "\n" + base.dynamic_user_prompt);
+    base.estimated_tokens = estimate_tokens(base.system_prompt) + estimate_tokens(base.user_prompt);
+    return base;
 }
 
 } // namespace storygraph

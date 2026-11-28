@@ -254,6 +254,7 @@ private:
         const std::string& instruction,
         const std::string& target_field = "content");
     void start_generate_summary(const std::string& block_id, bool triggered_after_write);
+    void start_review_block(const std::string& block_id);
     void start_chat(const std::string& user_message, bool auto_apply);
     void cancel_ai_task();
     bool accept_candidate(

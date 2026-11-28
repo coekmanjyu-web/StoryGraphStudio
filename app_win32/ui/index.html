@@ -214,6 +214,7 @@
                   <textarea id="wrPrompt" rows="3" placeholder="给 AI 的写作要求（支持 @块ID:full 精准拉取指定块全文）..."></textarea>
                   <div class="action-bar-row">
                     <button id="btnWrAiGenerate" class="btn btn-accent btn-xs flex-1" type="button">🤖 AI 沿故事线生成（写入 AI 区）</button>
+                    <button id="btnWrAiReview" class="btn btn-ghost btn-xs" type="button" title="只读审稿：对照图谱/人物/未回收伏笔挑刺，输出到「AI 讨论」，绝不改稿">🔍 审稿挑刺</button>
                     <button id="btnWrAiStop" class="btn btn-danger btn-xs hidden" type="button">⏹ 停止</button>
                   </div>
                 </div>
@@ -325,6 +326,7 @@
               <button id="btnSetFilterAll" type="button" class="search-scope-pill active" data-set-kind="all">全部 (0)</button>
               <button id="btnSetFilterItem" type="button" class="search-scope-pill" data-set-kind="item">🗡️ 物件设定 (0)</button>
               <button id="btnSetFilterOther" type="button" class="search-scope-pill" data-set-kind="other">📜 其他设定 (0)</button>
+              <button id="btnSetFilterForeshadow" type="button" class="search-scope-pill" data-set-kind="foreshadow">🧵 伏笔账本 (0)</button>
             </div>
             <div class="settings-filter-controls">
               <select id="setFilterCat" title="按分类筛选"></select>
@@ -334,6 +336,7 @@
             <div class="settings-create-btns">
               <button id="btnCreateItemSetting" type="button" class="btn btn-accent btn-xs">+ 新建物件设定</button>
               <button id="btnCreateOtherSetting" type="button" class="btn btn-ghost btn-xs">+ 新建其他设定</button>
+              <button id="btnCreateForeshadowSetting" type="button" class="btn btn-ghost btn-xs">+ 新建伏笔</button>
             </div>
           </div>
 
@@ -346,6 +349,7 @@
                 <div style="display:flex;gap:8px;margin-top:8px">
                   <button id="btnEmptyCreateItem" type="button" class="btn btn-accent btn-sm">+ 新建物件设定</button>
                   <button id="btnEmptyCreateOther" type="button" class="btn btn-ghost btn-sm">+ 新建其他设定</button>
+                  <button id="btnEmptyCreateForeshadow" type="button" class="btn btn-ghost btn-sm">+ 新建伏笔</button>
                 </div>
               </div>
 
@@ -356,6 +360,11 @@
                     <select id="setEditKind" class="writer-mode-sel">
                       <option value="item">🗡️ 物件设定（特殊物件/道具/文献）</option>
                       <option value="other">📜 其他设定（规则/势力/体系/历史）</option>
+                      <option value="foreshadow">🧵 伏笔账本（线索/铺垫/悬念）</option>
+                    </select>
+                    <select id="setEditStatus" class="writer-mode-sel hidden" title="未回收伏笔会自动持续注入 AI 上下文前缀">
+                      <option value="open">⏳ 未回收</option>
+                      <option value="resolved">✅ 已回收</option>
                     </select>
                   </div>
                   <div style="display:flex;gap:6px">
@@ -577,6 +586,7 @@
               <button id="btnAiGenerateBlock" class="btn btn-accent btn-sm flex-1">
                 AI 沿故事线续写（自动写简述）
               </button>
+              <button id="btnAiReviewBlock" class="btn btn-ghost btn-sm" type="button" title="只读审稿：对照图谱/人物/未回收伏笔挑刺，输出到「AI 讨论」，绝不改稿">🔍 审稿</button>
               <button id="btnAiStopBlock" class="btn btn-danger btn-sm hidden" title="立即中止当前流式生成">⏹ 停止</button>
             </div>
 

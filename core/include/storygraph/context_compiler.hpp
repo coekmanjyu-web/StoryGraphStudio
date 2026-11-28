@@ -67,6 +67,12 @@ public:
 
     static std::string build_summary_prompt(const StoryBlock& block);
 
+    // 只读审稿/连续性挑刺上下文（对照人物设定、物件持有者、未回收伏笔账本与前文简述查穿帮/OOC）
+    static CompiledContext compile_for_review(
+        const NovelProject& project,
+        const std::string& block_id,
+        const CompileOptions& opts = CompileOptions{});
+
     // 为 AI 对话与自动调线生成按预算裁剪的工程上下文（优先当前选中块及其邻接/同人同地关联块）
     static std::string build_chat_context(
         const NovelProject& project,

@@ -444,6 +444,12 @@
       SG.flushActiveBlockEdits(false);
       SG.send({ type: 'ai_generate_summary', blockId: SG.state.project.selectedBlockId });
     });
+    $('btnAiReviewBlock')?.addEventListener('click', () => {
+      if (!SG.state.project.selectedBlockId) return;
+      SG.flushActiveBlockEdits(false);
+      if (SG.switchRightTab) SG.switchRightTab('chat');
+      SG.send({ type: 'ai_review_block', blockId: SG.state.project.selectedBlockId });
+    });
 
     document.querySelectorAll('.chip-btn[data-prompt]').forEach((btn) => {
       btn.addEventListener('click', () => {
