@@ -770,7 +770,10 @@ bool build_provider_request(
     }
     body["messages"] = std::move(msgs);
 
-    bool omit_temperature = (cap.thinking_protocol == "deepseek_reasoner") ||
+    bool deepseek_thinking_active =
+        (cap.thinking_protocol == "deepseek_reasoner") ||
+        (cap.thinking_protocol == "deepseek_thinking" && tlevel != "off");
+    bool omit_temperature = deepseek_thinking_active ||
                             (cap.thinking_protocol == "openai_effort" &&
                              (starts_with(lower_copy(model), "o1") ||
                               starts_with(lower_copy(model), "o3") ||
@@ -782,6 +785,8 @@ bool build_provider_request(
     if (req.max_output_tokens > 0) {
         if (cap.thinking_protocol == "openai_effort") {
             body["max_completion_tokens"] = std::max(req.max_output_tokens, 256);
+        } else if (deepseek_thinking_active) {
+            body["max_tokens"] = std::max(req.max_output_tokens, 512);
         } else {
             body["max_tokens"] = req.max_output_tokens;
         }
@@ -799,6 +804,26 @@ bool build_provider_request(
             if (tlevel == "low" || tlevel == "medium" || tlevel == "high") {
                 body["reasoning_effort"] = tlevel;
             } else if (tlevel == "max") {
+                body["reasoning_effort"] = "high";
+            }
+        } else if (cap.thinking_protocol == "deepseek_thinking") {
+            JsonValue th = JsonValue::object();
+            if (tlevel == "off") {
+                th["type"] = "disabled";
+                body["thinking"] = std::move(th);
+            } else {
+                th["type"] = "enabled";
+                body["thinking"] = std::move(th);
+                if (tlevel == "low" || tlevel == "high" || tlevel == "max") {
+                    body["reasoning_effort"] = tlevel;
+                } else if (tlevel == "medium") {
+                    body["reasoning_effort"] = "high";
+                }
+            }
+        } else if (cap.thinking_protocol == "deepseek_reasoner") {
+            if (tlevel == "low" || tlevel == "high" || tlevel == "max") {
+                body["reasoning_effort"] = tlevel;
+            } else if (tlevel == "medium") {
                 body["reasoning_effort"] = "high";
             }
         }
@@ -840,6 +865,15 @@ ProviderProfile ProviderProfile::default_for(const std::string& provider) {
         p.model = "deepseek-flash";
     }
     return p;
+}
+
+std::string AiClient::build_request_body_json(const ChatCompletionRequest& req, bool stream) {
+    PreparedProviderRequest built;
+    std::string err;
+    if (!build_provider_request(req, stream, built, err)) {
+        return "";
+    }
+    return built.body_json;
 }
 
 HttpRawResponse AiClient::http_request_sync(
@@ -970,10 +1004,25 @@ ModelCapabilityInfo AiClient::infer_model_capability(
         }
     } else if (prov == "deepseek") {
         info.supports_cache = true;
+        info.supports_thinking = true;
         if (contains_ci(low, "reasoner") || contains_ci(low, "r1")) {
-            info.supports_thinking = true;
             info.thinking_protocol = "deepseek_reasoner";
-            info.thinking_levels = {{"auto", "内置深度推理"}};
+            info.thinking_levels = {
+                {"auto", "自动 (默认高)"},
+                {"low", "低 (low)"},
+                {"high", "高 (high)"},
+                {"max", "极高 (max)"},
+            };
+        } else {
+            // deepseek-flash / deepseek-v4-pro / deepseek-chat 等均通过 thinking + reasoning_effort 控制思考等级
+            info.thinking_protocol = "deepseek_thinking";
+            info.thinking_levels = {
+                {"auto", "自动 (默认高)"},
+                {"off", "关闭 (不思考)"},
+                {"low", "低 (low)"},
+                {"high", "高 (high)"},
+                {"max", "极高 (max)"},
+            };
         }
     } else {
         if (contains_ci(low, "r1") || contains_ci(low, "qwq") || contains_ci(low, "qwen3") ||

@@ -466,6 +466,32 @@ int main() {
         assert(c2.dynamic_user_prompt.find("1-2 终局高潮") != std::string::npos);
     }
 
+    // Verify StoryBlock::last_reasoning persists in project.json while excluded from export & context
+    {
+        auto tmp = std::filesystem::temp_directory_path() / "sg_test_last_reasoning";
+        std::filesystem::remove_all(tmp);
+        std::filesystem::create_directories(tmp);
+        NovelProject rp;
+        rp.title = "ReasoningTest";
+        StoryBlock b;
+        b.id = "blk_r1";
+        b.title = "第一章";
+        b.content = "月光洒在甲板上。";
+        b.last_reasoning = "内部推演：先铺垫海雾氛围再引出线索。";
+        rp.blocks[b.id] = b;
+        std::string err;
+        assert(ProjectStore::save(rp, tmp, &err));
+        NovelProject loaded;
+        assert(ProjectStore::load(tmp, loaded, &err));
+        assert(loaded.blocks.at("blk_r1").last_reasoning == b.last_reasoning);
+        std::string md = Exporter::to_markdown(loaded, true);
+        assert(md.find("内部推演") == std::string::npos);
+        auto ctx = ContextCompiler::compile_for_block(loaded, "blk_r1");
+        assert(ctx.system_prompt.find("内部推演") == std::string::npos);
+        assert(ctx.user_prompt.find("内部推演") == std::string::npos);
+        std::filesystem::remove_all(tmp);
+    }
+
     std::cout << "[PASS] All StoryGraph C++20 core unit tests passed! (estimated_tokens="
               << ctx.estimated_tokens << ")\n";
     return 0;

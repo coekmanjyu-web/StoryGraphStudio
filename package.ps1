@@ -37,11 +37,11 @@ $relOut = [System.IO.Path]::GetFullPath((Join-Path $projDir $OutRoot))
 New-Item -ItemType Directory -Force -Path $relOut | Out-Null
 
 $buildDir = Join-Path $projDir "out\build\x64-release"
-$setupSrc = Join-Path $buildDir "StoryGraphStudio_Setup_v0.2.2_x64.exe"
-$setupDst = Join-Path $relOut "StoryGraphStudio_Setup_v0.2.2_x64.exe"
+$setupSrc = Join-Path $buildDir "StoryGraphStudio_Setup_v0.2.3_x64.exe"
+$setupDst = Join-Path $relOut "StoryGraphStudio_Setup_v0.2.3_x64.exe"
 Copy-Item -Force $setupSrc $setupDst
 
-$zipDst = Join-Path $relOut "StoryGraphStudio_v0.2.2_x64_Portable.zip"
+$zipDst = Join-Path $relOut "StoryGraphStudio_v0.2.3_x64_Portable.zip"
 python -c @"
 import os, zipfile
 

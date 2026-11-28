@@ -56,6 +56,7 @@
     aiTaskKind: '',
     aiTargetBlockId: '',
     pendingCandidates: {},
+    lastBlockReasonings: {},
     undo: { canUndo: false, canRedo: false, undoLabel: '', redoLabel: '' },
     git: { bound: false, isRepo: false, currentBranch: '未绑定', branches: [], commits: [] },
     chatHistory: [],
@@ -378,8 +379,32 @@
       : null;
 
     if (!cand) {
-      box.classList.add('hidden');
-      box.innerHTML = '';
+      const lastReason = (!SG.streaming.active && bid && SG.state.lastBlockReasonings)
+        ? (SG.state.lastBlockReasonings[bid] || '')
+        : '';
+      if (!lastReason) {
+        box.classList.add('hidden');
+        box.innerHTML = '';
+        return;
+      }
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <details class="chat-reasoning" style="margin:0">
+          <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span>查看上次 AI 生成思考过程 (${lastReason.length} 字 · 随工程保存，不导出/不占上下文)</span>
+            <button type="button" class="btn btn-ghost btn-xs" data-clear-reason="1" style="padding:1px 6px;font-size:11px">清除</button>
+          </summary>
+          <div class="chat-reasoning-body">${esc(lastReason)}</div>
+        </details>
+      `;
+      const clrBtn = box.querySelector('[data-clear-reason]');
+      if (clrBtn) {
+        clrBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          SG.send({ type: 'clear_block_reasoning', blockId: bid });
+        });
+      }
       return;
     }
 

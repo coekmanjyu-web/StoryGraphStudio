@@ -164,6 +164,7 @@ public:
         const std::string& display_name = "");
 
     // 纯函数解析器（同时供单元测试验证各家协议与 SSE 流式解析）
+    static std::string build_request_body_json(const ChatCompletionRequest& req, bool stream = false);
     static ModelListResult parse_gemini_models_json(const std::string& raw);
     static ModelListResult parse_anthropic_models_json(const std::string& raw);
     static ModelListResult parse_openai_models_json(const std::string& provider, const std::string& raw);

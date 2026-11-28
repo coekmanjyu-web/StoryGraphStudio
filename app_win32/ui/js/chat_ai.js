@@ -38,7 +38,8 @@
     if (cap.supportsThinking && (cap.thinkingLevels || []).length > 0) {
       tSel.disabled = false;
       tSel.innerHTML = cap.thinkingLevels.map((lv) => `<option value="${esc(lv.id)}">${esc(lv.label)}</option>`).join('');
-      tSel.value = prof.thinkingLevel || cap.thinkingLevels[0].id;
+      const hasLv = cap.thinkingLevels.some((lv) => lv.id === prof.thinkingLevel);
+      tSel.value = hasLv ? prof.thinkingLevel : cap.thinkingLevels[0].id;
     } else {
       tSel.disabled = true;
       tSel.innerHTML = '<option value="auto">当前模型不支持思考调节</option>';
@@ -259,7 +260,10 @@
           <label>思考等级（按所选模型动态适配）</label>
           <select id="mAiThinking" ${cap.supportsThinking && (cap.thinkingLevels || []).length ? '' : 'disabled'}>
             ${cap.supportsThinking && (cap.thinkingLevels || []).length
-              ? cap.thinkingLevels.map((l) => `<option value="${esc(l.id)}" ${(prof.thinkingLevel || 'auto') === l.id ? 'selected' : ''}>${esc(l.label)}</option>`).join('')
+              ? (() => {
+                  const curLv = cap.thinkingLevels.some((l) => l.id === prof.thinkingLevel) ? prof.thinkingLevel : cap.thinkingLevels[0].id;
+                  return cap.thinkingLevels.map((l) => `<option value="${esc(l.id)}" ${curLv === l.id ? 'selected' : ''}>${esc(l.label)}</option>`).join('');
+                })()
               : '<option value="auto">当前模型不支持思考调节</option>'}
           </select>
         </div>
@@ -424,6 +428,10 @@
             root.querySelector('#mAiModel').value = row.dataset.pickModel;
             SG.send({ type: 'select_model', model: row.dataset.pickModel });
           });
+        });
+        root.querySelector('#mAiModel').addEventListener('change', (ev) => {
+          const v = ev.target.value.trim();
+          if (v) SG.send({ type: 'select_model', model: v });
         });
         root.querySelector('#mBtnDetectModels').addEventListener('click', () => {
           SG.send({ type: 'detect_models', baseUrl: root.querySelector('#mAiUrl').value.trim() });

@@ -801,6 +801,16 @@ void AppBackend::handle_web_message(const std::string& raw_json) {
                 msg.at_or_null("targetField").as_string(""));
             return;
         }
+        if (type == "clear_block_reasoning") {
+            std::string bid = msg.at_or_null("blockId").as_string();
+            auto bit = project_.blocks.find(bid);
+            if (bit != project_.blocks.end() && !bit->second.last_reasoning.empty()) {
+                bit->second.last_reasoning.clear();
+                set_dirty(true);
+                push_full_state();
+            }
+            return;
+        }
         if (type == "ai_discard_candidate") {
             discard_candidate(msg.at_or_null("blockId").as_string());
             return;
@@ -1093,6 +1103,12 @@ JsonValue AppBackend::build_full_state_json() const {
     }
     root["pendingCandidates"] = std::move(cands);
 
+    JsonValue lrs = JsonValue::object();
+    for (const auto& [bid, blk] : project_.blocks) {
+        if (!blk.last_reasoning.empty()) lrs[bid] = blk.last_reasoning;
+    }
+    root["lastBlockReasonings"] = std::move(lrs);
+
     JsonValue undo = JsonValue::object();
     undo["canUndo"] = !undo_stack_.empty();
     undo["canRedo"] = !redo_stack_.empty();
@@ -1212,6 +1228,31 @@ bool AppBackend::run_self_test() {
         AiClient::consume_openai_sse_line("deepseek", R"(data: {"choices":[{"delta":{"content":"海风吹过。"}}]})", o_acc, d);
         AiClient::consume_openai_sse_line("deepseek", R"(data: {"choices":[],"usage":{"prompt_tokens":300,"completion_tokens":30,"prompt_cache_hit_tokens":180}})", o_acc, d);
         if (!check(o_acc.content == "海风吹过。" && o_acc.usage.cache_supported && o_acc.usage.cache_read_tokens == 180, "openai SSE usage & cache")) return false;
+
+        // DeepSeek 思考等级能力识别与请求参数自检 (v0.2.3)
+        auto ds_cap = AiClient::infer_model_capability("deepseek", "deepseek-flash");
+        if (!check(ds_cap.supports_thinking && ds_cap.thinking_protocol == "deepseek_thinking" && ds_cap.thinking_levels.size() == 5, "deepseek-flash thinking levels")) return false;
+        auto ds_pro_cap = AiClient::infer_model_capability("deepseek", "deepseek-v4-pro");
+        if (!check(ds_pro_cap.supports_thinking && ds_pro_cap.thinking_protocol == "deepseek_thinking", "deepseek-v4-pro thinking protocol")) return false;
+
+        ChatCompletionRequest ds_req;
+        ds_req.profile = ProviderProfile::default_for("deepseek");
+        ds_req.profile.api_key = "sk-selftest";
+        ds_req.messages = {{"user", "hi"}};
+        ds_req.max_output_tokens = 16;
+
+        ds_req.profile.thinking_level = "off";
+        JsonValue j_off = JsonValue::parse(AiClient::build_request_body_json(ds_req, false));
+        if (!check(j_off.at_or_null("thinking").at_or_null("type").as_string() == "disabled" &&
+                   !j_off.contains("reasoning_effort") && j_off.contains("temperature") &&
+                   j_off.at_or_null("max_tokens").as_int(0) == 16, "deepseek thinking off payload")) return false;
+
+        ds_req.profile.thinking_level = "max";
+        JsonValue j_max = JsonValue::parse(AiClient::build_request_body_json(ds_req, false));
+        if (!check(j_max.at_or_null("thinking").at_or_null("type").as_string() == "enabled" &&
+                   j_max.at_or_null("reasoning_effort").as_string() == "max" &&
+                   !j_max.contains("temperature") &&
+                   j_max.at_or_null("max_tokens").as_int(0) >= 512, "deepseek thinking max payload")) return false;
     }
 
     // 2. 候选稿非破坏审阅 + 撤销/重做 + 全局搜索自检

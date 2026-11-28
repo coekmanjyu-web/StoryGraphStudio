@@ -46,6 +46,7 @@ struct StoryBlock {
     std::string human_summary;            // 人工总结编写区 / 核心伏笔锚点（AI 永不自动覆盖）
     std::string content_mode = "human_first";  // "human_first" | "ai_first" | "merge"
     std::string summary_mode = "human_first";  // "human_first" | "ai_first" | "merge"
+    std::string last_reasoning;           // 最近一次 AI 生成思考过程（随工程保存，不导出/不入上下文）
 
     static bool is_blank_text(const std::string& s) {
         return s.find_first_not_of(" \t\r\n") == std::string::npos;

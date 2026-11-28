@@ -86,6 +86,7 @@ JsonValue block_to_json(const StoryBlock& b) {
     j["summary"] = b.summary;
     j["human_content"] = b.human_content;
     j["human_summary"] = b.human_summary;
+    if (!b.last_reasoning.empty()) j["last_reasoning"] = b.last_reasoning;
     j["content_mode"] = StoryBlock::normalize_hybrid_mode(b.content_mode);
     j["summary_mode"] = StoryBlock::normalize_hybrid_mode(b.summary_mode);
     j["character_ids"] = str_vec_to_json(b.character_ids);
@@ -111,6 +112,7 @@ StoryBlock block_from_json(const JsonValue& j) {
     b.summary = j.at_or_null("summary").as_string();
     b.human_content = j.at_or_null("human_content").as_string();
     b.human_summary = j.at_or_null("human_summary").as_string();
+    b.last_reasoning = j.at_or_null("last_reasoning").as_string();
     b.content_mode = StoryBlock::normalize_hybrid_mode(j.at_or_null("content_mode").as_string("human_first"));
     b.summary_mode = StoryBlock::normalize_hybrid_mode(j.at_or_null("summary_mode").as_string("human_first"));
     b.character_ids = str_vec_from_json(j.at_or_null("character_ids"));

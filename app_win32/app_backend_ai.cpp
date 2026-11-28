@@ -275,6 +275,7 @@ void AppBackend::start_generate_block(const std::string& block_id, bool continue
             push_undo_snapshot("AI 续写「" + it->second.title + "」");
             it->second.content = res.content;
             pending_candidates_.erase(block_id);
+            it->second.last_reasoning = trim_str(res.reasoning_content).empty() ? "" : res.reasoning_content;
             set_dirty(true);
             push_full_state();
             push_toast("AI 正文已生成，正在使用轻量配置自动回写 AI 简述...", false);
@@ -407,6 +408,9 @@ bool AppBackend::accept_candidate(
     }
 
     pending_candidates_.erase(block_id);
+    if (!trim_str(cand.reasoning).empty()) {
+        bit->second.last_reasoning = cand.reasoning;
+    }
     set_dirty(true);
     push_full_state();
 

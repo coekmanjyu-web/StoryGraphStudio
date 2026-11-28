@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(StoryGraphStudio VERSION 0.2.2 LANGUAGES CXX)
+project(StoryGraphStudio VERSION 0.2.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -98,7 +98,7 @@ if(WIN32)
     )
     target_link_libraries(sg_pack PRIVATE storygraph_core cabinet)
 
-    # 5. 单文件开箱即用安装/卸载程序 (StoryGraphStudio_Setup_v0.2.2_x64.exe)
+    # 5. 单文件开箱即用安装/卸载程序 (StoryGraphStudio_Setup_v0.2.3_x64.exe)
     set(INSTALLER_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/installer_gen")
     file(MAKE_DIRECTORY "${INSTALLER_GEN_DIR}")
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/installer/setup.rc.in" "${INSTALLER_GEN_DIR}/setup.rc" COPYONLY)
@@ -174,6 +174,6 @@ if(WIN32)
     )
     add_dependencies(StoryGraphStudio_Setup generate_setup_payload)
     set_target_properties(StoryGraphStudio_Setup PROPERTIES
-        OUTPUT_NAME "StoryGraphStudio_Setup_v0.2.2_x64"
+        OUTPUT_NAME "StoryGraphStudio_Setup_v0.2.3_x64"
     )
 endif()

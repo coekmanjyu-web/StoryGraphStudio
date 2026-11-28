@@ -1,6 +1,6 @@
 # CONTEXT
 
-- **目标**：C++20+Win32/WebView2 零运行库 AI+人工混用小说写作工具。
-- **现状与决策**：v0.2.2 新增顶栏「📋 全局要求」编辑器；`ContextCompiler` 补齐后续场景防抢戏红线与物件按需约束；默认模型切至 `deepseek-flash`；修复乱码并交叉编译安装包/便携版入 `latest/release/`。
-- **避坑**：MinGW 须静态链接 `libstdc++`/`winpthread`；安装包兼容 `SGPK`/`SGPR`；密钥 DPAPI 隔离。
-- **下一步**：拉取 `latest/` 跑 `sync_storage.py --milestone`，安装 v0.2.2 实测。
+- **目标**：C++20+Win32/WebView2 零运行库 AI+人工小说工具。
+- **现状与决策**：v0.2.3 修复 DeepSeek 思考等级（5档+`thinking`/`reasoning_effort`）；`last_reasoning` 随 `project.json` 持久化并可折叠回看（不导出/不占上下文）；包入 `latest/release/`。
+- **避坑**：MinGW 静链；兼容 `SGPK`/`SGPR`；DPAPI 隔离。
+- **下一步**：拉取 `latest/` 跑 `--milestone`，实测 v0.2.3。
