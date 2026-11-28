@@ -91,13 +91,15 @@ void AppBackend::push_undo_snapshot(const std::string& label, const std::string&
     redo_stack_.clear();
     if (!coalesce_key.empty() && !undo_stack_.empty()) {
         auto& top = undo_stack_.back();
-        if (top.coalesce_key == coalesce_key &&
+        if (top.kind == UndoSnapshot::Kind::FullProject &&
+            top.coalesce_key == coalesce_key &&
             (now - top.timestamp) <= std::chrono::milliseconds(2200)) {
             top.timestamp = now;
             return;
         }
     }
     UndoSnapshot snap;
+    snap.kind = UndoSnapshot::Kind::FullProject;
     snap.project = project_;
     snap.selected_block_id = selected_block_id_;
     snap.current_parent_id = current_parent_id_;
@@ -110,6 +112,198 @@ void AppBackend::push_undo_snapshot(const std::string& label, const std::string&
     }
 }
 
+void AppBackend::push_block_undo_snapshot(
+    const std::string& block_id,
+    const storygraph::StoryBlock& prev_block,
+    const std::string& label,
+    const std::string& coalesce_key) {
+    const auto now = std::chrono::steady_clock::now();
+    redo_stack_.clear();
+    if (!coalesce_key.empty() && !undo_stack_.empty()) {
+        auto& top = undo_stack_.back();
+        if (top.kind == UndoSnapshot::Kind::SingleBlock &&
+            top.entity_id == block_id &&
+            top.coalesce_key == coalesce_key &&
+            (now - top.timestamp) <= std::chrono::milliseconds(2200)) {
+            top.timestamp = now;
+            return;
+        }
+    }
+    UndoSnapshot snap;
+    snap.kind = UndoSnapshot::Kind::SingleBlock;
+    snap.entity_id = block_id;
+    snap.entity_existed = true;
+    snap.block_data = prev_block;
+    snap.selected_block_id = selected_block_id_;
+    snap.current_parent_id = current_parent_id_;
+    snap.label = label;
+    snap.timestamp = now;
+    snap.coalesce_key = coalesce_key;
+    undo_stack_.push_back(std::move(snap));
+    if (undo_stack_.size() > kMaxUndoSteps) {
+        undo_stack_.erase(undo_stack_.begin());
+    }
+}
+
+void AppBackend::push_char_undo_snapshot(
+    const std::string& char_id,
+    const storygraph::Character& prev_char,
+    const std::string& label,
+    const std::string& coalesce_key) {
+    const auto now = std::chrono::steady_clock::now();
+    redo_stack_.clear();
+    if (!coalesce_key.empty() && !undo_stack_.empty()) {
+        auto& top = undo_stack_.back();
+        if (top.kind == UndoSnapshot::Kind::SingleCharacter &&
+            top.entity_id == char_id &&
+            top.coalesce_key == coalesce_key &&
+            (now - top.timestamp) <= std::chrono::milliseconds(2200)) {
+            top.timestamp = now;
+            return;
+        }
+    }
+    UndoSnapshot snap;
+    snap.kind = UndoSnapshot::Kind::SingleCharacter;
+    snap.entity_id = char_id;
+    snap.entity_existed = true;
+    snap.char_data = prev_char;
+    snap.selected_block_id = selected_block_id_;
+    snap.current_parent_id = current_parent_id_;
+    snap.label = label;
+    snap.timestamp = now;
+    snap.coalesce_key = coalesce_key;
+    undo_stack_.push_back(std::move(snap));
+    if (undo_stack_.size() > kMaxUndoSteps) {
+        undo_stack_.erase(undo_stack_.begin());
+    }
+}
+
+void AppBackend::push_loc_undo_snapshot(
+    const std::string& loc_id,
+    const storygraph::Location& prev_loc,
+    const std::string& label,
+    const std::string& coalesce_key) {
+    const auto now = std::chrono::steady_clock::now();
+    redo_stack_.clear();
+    if (!coalesce_key.empty() && !undo_stack_.empty()) {
+        auto& top = undo_stack_.back();
+        if (top.kind == UndoSnapshot::Kind::SingleLocation &&
+            top.entity_id == loc_id &&
+            top.coalesce_key == coalesce_key &&
+            (now - top.timestamp) <= std::chrono::milliseconds(2200)) {
+            top.timestamp = now;
+            return;
+        }
+    }
+    UndoSnapshot snap;
+    snap.kind = UndoSnapshot::Kind::SingleLocation;
+    snap.entity_id = loc_id;
+    snap.entity_existed = true;
+    snap.loc_data = prev_loc;
+    snap.selected_block_id = selected_block_id_;
+    snap.current_parent_id = current_parent_id_;
+    snap.label = label;
+    snap.timestamp = now;
+    snap.coalesce_key = coalesce_key;
+    undo_stack_.push_back(std::move(snap));
+    if (undo_stack_.size() > kMaxUndoSteps) {
+        undo_stack_.erase(undo_stack_.begin());
+    }
+}
+
+void AppBackend::push_edge_undo_snapshot(
+    const std::string& edge_id,
+    const storygraph::GraphEdge& prev_edge,
+    const std::string& label,
+    const std::string& coalesce_key) {
+    const auto now = std::chrono::steady_clock::now();
+    redo_stack_.clear();
+    if (!coalesce_key.empty() && !undo_stack_.empty()) {
+        auto& top = undo_stack_.back();
+        if (top.kind == UndoSnapshot::Kind::SingleEdge &&
+            top.entity_id == edge_id &&
+            top.coalesce_key == coalesce_key &&
+            (now - top.timestamp) <= std::chrono::milliseconds(2200)) {
+            top.timestamp = now;
+            return;
+        }
+    }
+    UndoSnapshot snap;
+    snap.kind = UndoSnapshot::Kind::SingleEdge;
+    snap.entity_id = edge_id;
+    snap.entity_existed = true;
+    snap.edge_data = prev_edge;
+    snap.selected_block_id = selected_block_id_;
+    snap.current_parent_id = current_parent_id_;
+    snap.label = label;
+    snap.timestamp = now;
+    snap.coalesce_key = coalesce_key;
+    undo_stack_.push_back(std::move(snap));
+    if (undo_stack_.size() > kMaxUndoSteps) {
+        undo_stack_.erase(undo_stack_.begin());
+    }
+}
+
+namespace {
+UndoSnapshot apply_and_swap_undo_snapshot(
+    storygraph::NovelProject& project,
+    std::string& selected_block_id,
+    std::string& current_parent_id,
+    UndoSnapshot target) {
+    UndoSnapshot opposite;
+    opposite.kind = target.kind;
+    opposite.entity_id = target.entity_id;
+    opposite.selected_block_id = selected_block_id;
+    opposite.current_parent_id = current_parent_id;
+    opposite.label = target.label;
+    opposite.timestamp = std::chrono::steady_clock::now();
+
+    switch (target.kind) {
+        case UndoSnapshot::Kind::SingleBlock: {
+            auto it = project.blocks.find(target.entity_id);
+            opposite.entity_existed = (it != project.blocks.end());
+            if (opposite.entity_existed) opposite.block_data = std::move(it->second);
+            if (target.entity_existed) project.blocks[target.entity_id] = std::move(target.block_data);
+            else project.blocks.erase(target.entity_id);
+            break;
+        }
+        case UndoSnapshot::Kind::SingleCharacter: {
+            auto it = project.characters.find(target.entity_id);
+            opposite.entity_existed = (it != project.characters.end());
+            if (opposite.entity_existed) opposite.char_data = std::move(it->second);
+            if (target.entity_existed) project.characters[target.entity_id] = std::move(target.char_data);
+            else project.characters.erase(target.entity_id);
+            break;
+        }
+        case UndoSnapshot::Kind::SingleLocation: {
+            auto it = project.locations.find(target.entity_id);
+            opposite.entity_existed = (it != project.locations.end());
+            if (opposite.entity_existed) opposite.loc_data = std::move(it->second);
+            if (target.entity_existed) project.locations[target.entity_id] = std::move(target.loc_data);
+            else project.locations.erase(target.entity_id);
+            break;
+        }
+        case UndoSnapshot::Kind::SingleEdge: {
+            auto it = project.edges.find(target.entity_id);
+            opposite.entity_existed = (it != project.edges.end());
+            if (opposite.entity_existed) opposite.edge_data = std::move(it->second);
+            if (target.entity_existed) project.edges[target.entity_id] = std::move(target.edge_data);
+            else project.edges.erase(target.entity_id);
+            break;
+        }
+        case UndoSnapshot::Kind::FullProject:
+        default: {
+            opposite.project = std::move(project);
+            project = std::move(target.project);
+            break;
+        }
+    }
+    selected_block_id = std::move(target.selected_block_id);
+    current_parent_id = std::move(target.current_parent_id);
+    return opposite;
+}
+} // namespace
+
 bool AppBackend::perform_undo() {
     if (undo_stack_.empty()) {
         push_toast("当前没有可撤销的操作", false);
@@ -117,28 +311,27 @@ bool AppBackend::perform_undo() {
     }
     UndoSnapshot target = std::move(undo_stack_.back());
     undo_stack_.pop_back();
+    const bool is_single_block = (target.kind == UndoSnapshot::Kind::SingleBlock && target.entity_existed);
+    const std::string blk_id = target.entity_id;
+    const std::string lbl = target.label;
 
-    UndoSnapshot redo_snap;
-    redo_snap.project = project_;
-    redo_snap.selected_block_id = selected_block_id_;
-    redo_snap.current_parent_id = current_parent_id_;
-    redo_snap.label = target.label;
-    redo_snap.timestamp = std::chrono::steady_clock::now();
+    UndoSnapshot redo_snap = apply_and_swap_undo_snapshot(
+        project_, selected_block_id_, current_parent_id_, std::move(target));
     redo_stack_.push_back(std::move(redo_snap));
     if (redo_stack_.size() > kMaxUndoSteps) {
         redo_stack_.erase(redo_stack_.begin());
     }
 
-    project_ = std::move(target.project);
-    selected_block_id_ = std::move(target.selected_block_id);
-    current_parent_id_ = std::move(target.current_parent_id);
     pending_candidates_.clear();
-    sync_project_ai_config();
     reconcile_ui_selection();
-    advance_id_counter_from_project();
+    sync_project_ai_config();
     set_dirty(true);
-    push_full_state();
-    push_toast("已撤销：" + target.label, false);
+    if (is_single_block && project_.blocks.count(blk_id)) {
+        push_block_patch(blk_id);
+    } else {
+        push_full_state();
+    }
+    push_toast("已撤销：" + lbl, false);
     return true;
 }
 
@@ -149,28 +342,27 @@ bool AppBackend::perform_redo() {
     }
     UndoSnapshot target = std::move(redo_stack_.back());
     redo_stack_.pop_back();
+    const bool is_single_block = (target.kind == UndoSnapshot::Kind::SingleBlock && target.entity_existed);
+    const std::string blk_id = target.entity_id;
+    const std::string lbl = target.label;
 
-    UndoSnapshot undo_snap;
-    undo_snap.project = project_;
-    undo_snap.selected_block_id = selected_block_id_;
-    undo_snap.current_parent_id = current_parent_id_;
-    undo_snap.label = target.label;
-    undo_snap.timestamp = std::chrono::steady_clock::now();
+    UndoSnapshot undo_snap = apply_and_swap_undo_snapshot(
+        project_, selected_block_id_, current_parent_id_, std::move(target));
     undo_stack_.push_back(std::move(undo_snap));
     if (undo_stack_.size() > kMaxUndoSteps) {
         undo_stack_.erase(undo_stack_.begin());
     }
 
-    project_ = std::move(target.project);
-    selected_block_id_ = std::move(target.selected_block_id);
-    current_parent_id_ = std::move(target.current_parent_id);
     pending_candidates_.clear();
-    sync_project_ai_config();
     reconcile_ui_selection();
-    advance_id_counter_from_project();
+    sync_project_ai_config();
     set_dirty(true);
-    push_full_state();
-    push_toast("已重做：" + target.label, false);
+    if (is_single_block && project_.blocks.count(blk_id)) {
+        push_block_patch(blk_id);
+    } else {
+        push_full_state();
+    }
+    push_toast("已重做：" + lbl, false);
     return true;
 }
 
@@ -896,22 +1088,18 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
     }
     if (type == "update_block") {
         std::string id = msg.at_or_null("id").as_string(msg.at_or_null("block_id").as_string());
-        std::string label = "编辑故事块";
-        if (project_.blocks.count(id)) label = "编辑「" + project_.blocks.at(id).title + "」";
-        NovelProject prev = project_;
+        auto it = project_.blocks.find(id);
+        if (it == project_.blocks.end()) return true;
+        std::string label = "编辑「" + it->second.title + "」";
+        StoryBlock prev_blk = it->second;
         bool changed = false;
         if (update_block_from_json(msg, &changed) && changed) {
-            // 将变更前的快照补压入撤销栈（静默防抖输入按同一块合并）
-            NovelProject after = std::move(project_);
-            project_ = std::move(prev);
             bool silent = msg.at_or_null("silent").as_bool(false);
-            push_undo_snapshot(label, silent ? ("edit:" + id) : "");
-            project_ = std::move(after);
-            sync_project_ai_config();
+            push_block_undo_snapshot(id, prev_blk, label, silent ? ("edit:" + id) : "");
             if (silent) {
                 push_dirty_flag();
             } else {
-                push_full_state();
+                push_block_patch(id);
             }
         }
         return true;
@@ -923,7 +1111,7 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
             double nx = msg.at_or_null("x").as_double(it->second.pos.x);
             double ny = msg.at_or_null("y").as_double(it->second.pos.y);
             if (nx != it->second.pos.x || ny != it->second.pos.y) {
-                push_undo_snapshot("移动故事块「" + it->second.title + "」", "move_blk:" + id);
+                push_block_undo_snapshot(id, it->second, "移动故事块「" + it->second.title + "」", "move_blk:" + id);
                 it->second.pos.x = nx;
                 it->second.pos.y = ny;
                 set_dirty(true);
@@ -957,7 +1145,7 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
         std::string eid = msg.at_or_null("id").as_string();
         if (project_.edges.count(eid)) {
             bool silent = msg.at_or_null("silent").as_bool(false);
-            push_undo_snapshot("修改连线", silent ? ("edge:" + eid) : "");
+            push_edge_undo_snapshot(eid, project_.edges.at(eid), "修改连线", silent ? ("edge:" + eid) : "");
             if (update_edge_from_json(msg)) {
                 if (silent) push_dirty_flag();
                 else push_full_state();
@@ -995,7 +1183,7 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
             double nx = msg.at_or_null("x").as_double(it->second.pos.x);
             double ny = msg.at_or_null("y").as_double(it->second.pos.y);
             if (nx != it->second.pos.x || ny != it->second.pos.y) {
-                push_undo_snapshot("移动人物「" + it->second.name + "」", "move_char:" + id);
+                push_char_undo_snapshot(id, it->second, "移动人物「" + it->second.name + "」", "move_char:" + id);
                 it->second.pos.x = nx;
                 it->second.pos.y = ny;
                 set_dirty(true);
@@ -1037,7 +1225,7 @@ bool AppBackend::handle_graph_or_tool_message(const std::string& type, const Jso
             double nx = msg.at_or_null("mapX").as_double(it->second.map_coord.x);
             double ny = msg.at_or_null("mapY").as_double(it->second.map_coord.y);
             if (nx != it->second.map_coord.x || ny != it->second.map_coord.y) {
-                push_undo_snapshot("移动地点「" + it->second.name + "」", "move_loc:" + id);
+                push_loc_undo_snapshot(id, it->second, "移动地点「" + it->second.name + "」", "move_loc:" + id);
                 it->second.map_coord.x = nx;
                 it->second.map_coord.y = ny;
                 set_dirty(true);

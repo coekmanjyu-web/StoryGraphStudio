@@ -19,12 +19,12 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "StoryGraph Studio\0"
-            VALUE "FileDescription", "StoryGraph Studio v0.2.3 Setup\0"
-            VALUE "FileVersion", "0.2.3.0\0"
+            VALUE "FileDescription", "StoryGraph Studio v0.2.4 Setup\0"
+            VALUE "FileVersion", "0.2.4.0\0"
             VALUE "InternalName", "StoryGraphStudio_Setup.exe\0"
-            VALUE "OriginalFilename", "StoryGraphStudio_Setup_v0.2.3_x64.exe\0"
+            VALUE "OriginalFilename", "StoryGraphStudio_Setup_v0.2.4_x64.exe\0"
             VALUE "ProductName", "StoryGraph Studio Installer\0"
-            VALUE "ProductVersion", "0.2.3.0\0"
+            VALUE "ProductVersion", "0.2.4.0\0"
         END
     END
     BLOCK "VarFileInfo"

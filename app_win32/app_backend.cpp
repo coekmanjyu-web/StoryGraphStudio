@@ -429,6 +429,66 @@ void AppBackend::push_full_state() const {
     post_json_obj(msg);
 }
 
+void AppBackend::push_selection_changed() {
+    JsonValue env = JsonValue::object();
+    env["type"] = "selection_changed";
+    env["selectedBlockId"] = selected_block_id_;
+    env["currentParentId"] = current_parent_id_;
+    post_json_obj(env);
+}
+
+void AppBackend::push_block_patch(const std::string& block_id) {
+    auto it = project_.blocks.find(block_id);
+    if (it == project_.blocks.end()) {
+        push_full_state();
+        return;
+    }
+    const auto& b = it->second;
+    JsonValue item = JsonValue::object();
+    item["id"] = b.id;
+    item["parentId"] = b.parent_id;
+    JsonValue kids = JsonValue::array();
+    for (const auto& k : b.children_ids) kids.push_back(k);
+    item["childrenIds"] = std::move(kids);
+    item["title"] = b.title;
+    item["prompt"] = b.prompt;
+    item["content"] = b.content;
+    item["summary"] = b.summary;
+    item["humanContent"] = b.human_content;
+    item["humanSummary"] = b.human_summary;
+    item["contentMode"] = StoryBlock::normalize_hybrid_mode(b.content_mode);
+    item["summaryMode"] = StoryBlock::normalize_hybrid_mode(b.summary_mode);
+    item["effectiveContent"] = b.effective_content();
+    item["effectiveSummary"] = b.effective_summary();
+    item["authoringBadge"] = b.authoring_badge();
+    JsonValue cids = JsonValue::array();
+    for (const auto& c : b.character_ids) cids.push_back(c);
+    item["characterIds"] = std::move(cids);
+    JsonValue sids = JsonValue::array();
+    for (const auto& s : b.setting_ids) sids.push_back(s);
+    item["settingIds"] = std::move(sids);
+    item["locationId"] = b.location_id;
+    item["timelineLabel"] = b.timeline_label;
+    item["timelineOrder"] = b.timeline_order;
+    item["x"] = b.pos.x;
+    item["y"] = b.pos.y;
+    item["width"] = b.size.x;
+    item["height"] = b.size.y;
+    item["accentColor"] = b.accent_color;
+    item["orderIndex"] = b.order_index;
+
+    JsonValue env = JsonValue::object();
+    env["type"] = "block_patched";
+    env["block"] = std::move(item);
+    env["lastReasoning"] = b.last_reasoning;
+    env["dirty"] = dirty_;
+    env["canUndo"] = !undo_stack_.empty();
+    env["canRedo"] = !redo_stack_.empty();
+    env["undoLabel"] = undo_stack_.empty() ? "" : undo_stack_.back().label;
+    env["redoLabel"] = redo_stack_.empty() ? "" : redo_stack_.back().label;
+    post_json_obj(env);
+}
+
 void AppBackend::push_dirty_flag() const {
     JsonValue msg = JsonValue::object();
     msg["type"] = "dirty_changed";
@@ -629,12 +689,12 @@ void AppBackend::handle_web_message(const std::string& raw_json) {
         }
         if (type == "select_block") {
             selected_block_id_ = msg.at_or_null("blockId").as_string();
-            push_full_state();
+            push_selection_changed();
             return;
         }
         if (type == "navigate_parent") {
             current_parent_id_ = msg.at_or_null("parentId").as_string();
-            push_full_state();
+            push_selection_changed();
             return;
         }
         if (type == "open_workspace") {

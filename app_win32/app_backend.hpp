@@ -56,7 +56,16 @@ struct BlockCandidate {
 };
 
 struct UndoSnapshot {
-    storygraph::NovelProject project;
+    enum class Kind { FullProject, SingleBlock, SingleCharacter, SingleLocation, SingleEdge };
+    Kind kind = Kind::FullProject;
+    storygraph::NovelProject project; // 仅 FullProject 模式使用
+    std::string entity_id;
+    bool entity_existed = false;
+    storygraph::StoryBlock block_data;
+    storygraph::Character char_data;
+    storygraph::Location loc_data;
+    storygraph::GraphEdge edge_data;
+
     std::string selected_block_id;
     std::string current_parent_id;
     std::string label;
@@ -199,6 +208,12 @@ private:
     // 撤销/重做、图谱 CRUD、全局搜索与 Git/导出 (app_backend_graph.cpp)
     void clear_undo_history();
     void push_undo_snapshot(const std::string& label, const std::string& coalesce_key = "");
+    void push_block_undo_snapshot(const std::string& block_id, const storygraph::StoryBlock& prev_block, const std::string& label, const std::string& coalesce_key = "");
+    void push_char_undo_snapshot(const std::string& char_id, const storygraph::Character& prev_char, const std::string& label, const std::string& coalesce_key = "");
+    void push_loc_undo_snapshot(const std::string& loc_id, const storygraph::Location& prev_loc, const std::string& label, const std::string& coalesce_key = "");
+    void push_edge_undo_snapshot(const std::string& edge_id, const storygraph::GraphEdge& prev_edge, const std::string& label, const std::string& coalesce_key = "");
+    void push_selection_changed();
+    void push_block_patch(const std::string& block_id);
     bool perform_undo();
     bool perform_redo();
     void reconcile_ui_selection();

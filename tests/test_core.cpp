@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cassert>
 #include "storygraph/context_compiler.hpp"
 #include "storygraph/exporter.hpp"
@@ -489,6 +490,51 @@ int main() {
         auto ctx = ContextCompiler::compile_for_block(loaded, "blk_r1");
         assert(ctx.system_prompt.find("内部推演") == std::string::npos);
         assert(ctx.user_prompt.find("内部推演") == std::string::npos);
+        std::filesystem::remove_all(tmp);
+    }
+
+    // v0.2.4: Atomic write + rolling backup + 100-chapter / ~500k-char stress test
+    {
+        auto tmp = std::filesystem::temp_directory_path() / "sg_test_atomic_and_stress";
+        std::filesystem::remove_all(tmp);
+        std::filesystem::create_directories(tmp);
+
+        NovelProject big;
+        big.title = "五十万字长篇压测";
+        std::string para;
+        for (int k = 0; k < 50; ++k) para += "海雾漫过古老的灯塔，潮声在礁石间回荡，林砚握紧了手中的黄铜罗盘。";
+        for (int ch = 1; ch <= 100; ++ch) {
+            StoryBlock b;
+            b.id = "blk_ch_" + std::to_string(ch);
+            b.title = "第" + std::to_string(ch) + "章";
+            b.content = para + para + para;
+            b.order_index = ch;
+            big.blocks[b.id] = std::move(b);
+        }
+        std::string err;
+        auto t0 = std::chrono::steady_clock::now();
+        assert(ProjectStore::save(big, tmp, &err));
+        auto t1 = std::chrono::steady_clock::now();
+
+        big.blocks["blk_ch_1"].content += "新增结尾。";
+        assert(ProjectStore::save(big, tmp, &err));
+        assert(std::filesystem::exists(tmp / ".storygraph_backups"));
+        int tmp_leftovers = 0;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(tmp)) {
+            if (entry.path().filename().string().find(".tmp.") != std::string::npos) ++tmp_leftovers;
+        }
+        assert(tmp_leftovers == 0);
+
+        NovelProject reloaded;
+        auto t2 = std::chrono::steady_clock::now();
+        assert(ProjectStore::load(tmp, reloaded, &err));
+        auto t3 = std::chrono::steady_clock::now();
+        assert(reloaded.blocks.size() == 100);
+        assert(reloaded.blocks.at("blk_ch_1").content == big.blocks.at("blk_ch_1").content);
+
+        auto save_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+        auto load_ms = std::chrono::duration_cast<std::chrono::milliseconds>(t3 - t2).count();
+        std::cout << "[BENCH] 100-chapter (~500k chars) atomic save=" << save_ms << "ms, load=" << load_ms << "ms\n";
         std::filesystem::remove_all(tmp);
     }
 

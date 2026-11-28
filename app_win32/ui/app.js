@@ -78,6 +78,43 @@
         SG.streaming.active = false;
       }
       SG.renderAll();
+    } else if (msg.type === 'selection_changed') {
+      const prevParent = SG.state.project.currentParentId || '';
+      SG.state.project.selectedBlockId = msg.selectedBlockId || '';
+      SG.state.project.currentParentId = msg.currentParentId || '';
+      SG.renderOutlineTree();
+      if (prevParent !== SG.state.project.currentParentId || SG.ui.activeTab === 'writer') {
+        SG.renderActiveCanvasOnly();
+      } else if (SG.ui.activeTab === 'story') {
+        document.querySelectorAll('#storyWorld .story-node').forEach((el) => {
+          el.classList.toggle('selected', el.dataset.id === SG.state.project.selectedBlockId);
+        });
+      }
+      SG.renderInspector();
+    } else if (msg.type === 'block_patched' && msg.block) {
+      const b = msg.block;
+      const list = SG.state.blocks || [];
+      const idx = list.findIndex((x) => x.id === b.id);
+      const prevTitle = idx >= 0 ? list[idx].title : '';
+      if (idx >= 0) list[idx] = b;
+      else list.push(b);
+      if (SG.maps && SG.maps.blocks) SG.maps.blocks.set(b.id, b);
+      if (!SG.state.lastBlockReasonings) SG.state.lastBlockReasonings = {};
+      if (msg.lastReasoning) SG.state.lastBlockReasonings[b.id] = msg.lastReasoning;
+      else delete SG.state.lastBlockReasonings[b.id];
+      SG.state.project.dirty = !!msg.dirty;
+      if (typeof msg.canUndo === 'boolean') {
+        SG.state.undo = {
+          canUndo: msg.canUndo,
+          canRedo: !!msg.canRedo,
+          undoLabel: msg.undoLabel || '',
+          redoLabel: msg.redoLabel || '',
+        };
+      }
+      SG.renderTopbar();
+      if (prevTitle !== b.title) SG.renderOutlineTree();
+      SG.renderActiveCanvasOnly();
+      if (SG.state.project.selectedBlockId === b.id) SG.renderInspector();
     } else if (msg.type === 'dirty_changed') {
       SG.state.project.dirty = !!msg.dirty;
       if (typeof msg.canUndo === 'boolean') {

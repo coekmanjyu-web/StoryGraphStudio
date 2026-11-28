@@ -2,24 +2,102 @@
 #include "storygraph/json_lite.hpp"
 #include "storygraph/utf8_path.hpp"
 
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <fstream>
+#include <iomanip>
 #include <sstream>
+#include <vector>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace storygraph {
 namespace {
 
+constexpr size_t kMaxRollingBackups = 10;
+
 bool write_text(const std::filesystem::path& p, const std::string& content, std::string* err) {
-    std::ofstream ofs(p, std::ios::binary);
-    if (!ofs) {
-        if (err) *err = "Failed to open file for writing: " + path_to_utf8(p);
-        return false;
+    return ProjectStore::atomic_write_text_file(p, content, err);
+}
+
+void create_rolling_backup_if_needed(const std::filesystem::path& dir) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path meta_file = dir / "project.json";
+    if (!fs::exists(meta_file, ec)) return;
+
+    const fs::path backup_root = dir / ".storygraph_backups";
+    fs::create_directories(backup_root, ec);
+    if (ec) return;
+
+    // 收集已有快照并按目录名排序（时间戳字典序）
+    std::vector<fs::path> snaps;
+    for (const auto& entry : fs::directory_iterator(backup_root, ec)) {
+        if (entry.is_directory(ec)) {
+            std::string name = path_to_utf8(entry.path().filename());
+            if (name.rfind("snap_", 0) == 0) {
+                snaps.push_back(entry.path());
+            }
+        }
     }
-    ofs << content;
-    if (!ofs.good()) {
-        if (err) *err = "Failed while writing file: " + path_to_utf8(p);
-        return false;
+    std::sort(snaps.begin(), snaps.end());
+
+    // 60 秒内已有备份则节流跳过，避免频繁 Ctrl+S 产生冗余副本
+    if (!snaps.empty()) {
+        auto last_wt = fs::last_write_time(snaps.back(), ec);
+        if (!ec) {
+            auto now_ft = fs::file_time_type::clock::now();
+            if (now_ft > last_wt && (now_ft - last_wt) < std::chrono::seconds(60)) {
+                return;
+            }
+        }
     }
-    return true;
+
+    auto now_sys = std::chrono::system_clock::now();
+    std::time_t tt = std::chrono::system_clock::to_time_t(now_sys);
+    std::tm tm_buf{};
+#ifdef _WIN32
+    localtime_s(&tm_buf, &tt);
+#else
+    localtime_r(&tt, &tm_buf);
+#endif
+    static std::atomic<uint64_t> snap_seq{0};
+    std::ostringstream oss;
+    oss << "snap_" << std::put_time(&tm_buf, "%Y%m%d_%H%M%S") << "_" << (++snap_seq);
+    const fs::path snap_dir = backup_root / path_from_utf8(oss.str());
+    fs::create_directories(snap_dir, ec);
+    if (ec) return;
+
+    fs::copy_file(meta_file, snap_dir / "project.json", fs::copy_options::overwrite_existing, ec);
+    for (const char* sub : {"blocks", "characters", "locations", "settings"}) {
+        fs::path src_sub = dir / sub;
+        if (fs::exists(src_sub, ec)) {
+            fs::copy(src_sub, snap_dir / sub,
+                     fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        }
+    }
+
+    // 仅保留最近 kMaxRollingBackups 份自动备份
+    snaps.push_back(snap_dir);
+    std::sort(snaps.begin(), snaps.end());
+    while (snaps.size() > kMaxRollingBackups) {
+        fs::remove_all(snaps.front(), ec);
+        snaps.erase(snaps.begin());
+    }
 }
 
 bool read_text(const std::filesystem::path& p, std::string& out, std::string* err) {
@@ -235,6 +313,101 @@ LoreSetting setting_from_json(const JsonValue& j) {
 
 } // namespace
 
+bool ProjectStore::atomic_write_text_file(
+    const std::filesystem::path& target,
+    const std::string& content,
+    std::string* error_out) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (target.has_parent_path()) {
+        fs::create_directories(target.parent_path(), ec);
+    }
+    static std::atomic<uint64_t> tmp_seq{0};
+    const uint64_t seq = ++tmp_seq;
+#ifdef _WIN32
+    const DWORD pid = GetCurrentProcessId();
+    std::wstring tmp_w = target.wstring() + L".tmp." + std::to_wstring(pid) + L"." + std::to_wstring(seq);
+    HANDLE h = CreateFileW(
+        tmp_w.c_str(),
+        GENERIC_WRITE,
+        0,
+        nullptr,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        if (error_out) *error_out = "Failed to create temp file: " + path_to_utf8(target);
+        return false;
+    }
+    const char* ptr = content.data();
+    size_t remaining = content.size();
+    bool ok = true;
+    while (remaining > 0) {
+        DWORD chunk = static_cast<DWORD>(std::min<size_t>(remaining, 16u * 1024u * 1024u));
+        DWORD written = 0;
+        if (!WriteFile(h, ptr, chunk, &written, nullptr) || written == 0) {
+            ok = false;
+            break;
+        }
+        ptr += written;
+        remaining -= written;
+    }
+    if (ok) {
+        FlushFileBuffers(h);
+    }
+    CloseHandle(h);
+    if (!ok) {
+        DeleteFileW(tmp_w.c_str());
+        if (error_out) *error_out = "Failed while writing temp file: " + path_to_utf8(target);
+        return false;
+    }
+    if (!MoveFileExW(
+            tmp_w.c_str(),
+            target.wstring().c_str(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileW(tmp_w.c_str());
+        if (error_out) *error_out = "Failed atomic replace for file: " + path_to_utf8(target);
+        return false;
+    }
+    return true;
+#else
+    const std::string dst_s = target.string();
+    const std::string tmp_s = dst_s + ".tmp." + std::to_string(static_cast<long long>(::getpid())) + "." + std::to_string(seq);
+    int fd = ::open(tmp_s.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) {
+        if (error_out) *error_out = "Failed to create temp file: " + path_to_utf8(target);
+        return false;
+    }
+    const char* ptr = content.data();
+    size_t remaining = content.size();
+    bool ok = true;
+    while (remaining > 0) {
+        ssize_t written = ::write(fd, ptr, remaining);
+        if (written <= 0) {
+            ok = false;
+            break;
+        }
+        ptr += written;
+        remaining -= static_cast<size_t>(written);
+    }
+    if (ok) {
+        (void)::fsync(fd);
+    }
+    ::close(fd);
+    if (!ok) {
+        ::unlink(tmp_s.c_str());
+        if (error_out) *error_out = "Failed while writing temp file: " + path_to_utf8(target);
+        return false;
+    }
+    if (::rename(tmp_s.c_str(), dst_s.c_str()) != 0) {
+        ::unlink(tmp_s.c_str());
+        if (error_out) *error_out = "Failed atomic replace for file: " + path_to_utf8(target);
+        return false;
+    }
+    return true;
+#endif
+}
+
 bool ProjectStore::save(const NovelProject& project, const std::filesystem::path& dir, std::string* error_out) {
     namespace fs = std::filesystem;
     std::error_code ec;
@@ -246,6 +419,9 @@ bool ProjectStore::save(const NovelProject& project, const std::filesystem::path
         if (error_out) *error_out = "Failed to create project directories: " + ec.message();
         return false;
     }
+
+    // 写盘前先保留一份滚动自动备份（最多 10 份，60 秒节流），防极端故障毁稿
+    create_rolling_backup_if_needed(dir);
 
     // 1. project.json（不把 api_key 写入 Git 追踪的主项目文件，避免误提交密钥）
     JsonValue meta = JsonValue::object();

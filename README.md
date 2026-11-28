@@ -1,16 +1,19 @@
-# StoryGraph Studio v0.2.3
+# StoryGraph Studio v0.2.4
 
 基于 **C++20 核心引擎 + Win32 / Edge WebView2 原生桌面端** 的本地优先、图谱驱动型 AI 长篇小说创作桌面软件（免装 Qt、Release 静态链接 CRT 免装 VC++ 运行库，开箱即用）。
 
 ## 开箱即用分发包
 
 在仓库根目录 `release\` 下提供两个直接可用的交付物：
-- **`StoryGraphStudio_Setup_v0.2.3_x64.exe`**：单文件 Windows 安装向导（支持自定义安装路径、创建桌面/开始菜单快捷方式、系统“应用和功能”卸载，默认安装到当前用户目录免管理员权限，卸载时完整保留小说工作区）。
-- **`StoryGraphStudio_v0.2.3_x64_Portable.zip`**：绿色便携版压缩包，解压后双击 `StoryGraphStudio.exe` 即可运行。
+- **`StoryGraphStudio_Setup_v0.2.4_x64.exe`**：单文件 Windows 安装向导（支持自定义安装路径、创建桌面/开始菜单快捷方式、系统“应用和功能”卸载，默认安装到当前用户目录免管理员权限，卸载时完整保留小说工作区）。
+- **`StoryGraphStudio_v0.2.4_x64_Portable.zip`**：绿色便携版压缩包，解压后双击 `StoryGraphStudio.exe` 即可运行。
 
 > 运行环境要求：Windows 10/11 (x64)，内置或安装 **Microsoft Edge WebView2 Runtime**（Win11 与新版 Win10 已自带）。
 
-## 核心特性（v0.2.3 优化升级）
+## 核心特性（v0.2.4 安全与性能升级）
+
+- **原子写盘防断电毁稿 & 自动备份轮转（v0.2.4 新增）**：工程保存、应用配置与流量统计全面改为「临时文件 + `FlushFileBuffers`/`fsync` + `MoveFileExW` 原子替换」；每次保存前自动在 `.storygraph_backups/` 留存最近 10 份滚动快照（60 秒节流），杜绝断电/崩溃截断毁稿。
+- **长篇性能优化：增量撤销栈 + 增量状态同步（v0.2.4 新增）**：编辑、拖拽故事块/人物/地点/连线改用 O(1) 单实体增量撤销快照（不再每步深拷贝整本小说）；点击切换故事块、进入子层级与块编辑改用 `selection_changed` / `block_patched` 轻量增量同步，百章 50 万字长篇依然流畅。
 
 - **DeepSeek 思考等级完整适配（v0.2.3 新增）**：为 `deepseek-flash`、`deepseek-v4-pro`、`deepseek-chat` 等模型启用顶栏与设置弹窗思考等级切换（自动/关闭/低/高/极高），请求体按官方规范精准发送 `thinking` 与 `reasoning_effort` 参数，并在关闭思考时保留 `temperature`、思考模式下自动保障探测 `max_tokens` 下限。
 

@@ -1,3 +1,4 @@
+#include "storygraph/project_store.hpp"
 #include "app_backend.hpp"
 #include "secret_store.hpp"
 
@@ -218,10 +219,7 @@ void AppBackend::save_app_config() const {
     }
     j["provider_profiles"] = std::move(profs);
 
-    std::ofstream ofs(cfg_path, std::ios::binary | std::ios::trunc);
-    if (ofs) {
-        ofs << j.dump(2) << "\n";
-    }
+    ProjectStore::atomic_write_text_file(cfg_path, j.dump(2) + "\n");
 }
 
 void AppBackend::start_detect_models(bool silent_on_error) {

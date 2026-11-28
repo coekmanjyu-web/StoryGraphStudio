@@ -193,7 +193,7 @@ bool write_uninstall_registry(const std::filesystem::path& install_dir, uint64_t
     std::wstring uninst_cmd = L"\"" + (install_dir / L"Uninstall.exe").wstring() + L"\" --uninstall";
 
     set_sz(L"DisplayName", L"StoryGraph Studio");
-    set_sz(L"DisplayVersion", L"0.2.3");
+    set_sz(L"DisplayVersion", L"0.2.4");
     set_sz(L"Publisher", L"StoryGraph Studio");
     set_sz(L"DisplayIcon", exe_path + L",0");
     set_sz(L"InstallLocation", install_dir.wstring());
@@ -506,7 +506,7 @@ public:
         int y = std::max(0, (GetSystemMetrics(SM_CYSCREEN) - full_h) / 2);
 
         hwnd_ = CreateWindowExW(
-            0, cls, L"StoryGraph Studio v0.2.3 安装向导", style,
+            0, cls, L"StoryGraph Studio v0.2.4 安装向导", style,
             x, y, full_w, full_h, nullptr, nullptr, hInst_, this);
         if (!hwnd_) return 1;
 
@@ -637,7 +637,7 @@ private:
         HFONT old_f = static_cast<HFONT>(SelectObject(hdc, font_bold_));
         SetTextColor(hdc, RGB(248, 250, 252));
         RECT t_rc{S(86), S(20), rc.right - S(20), S(46)};
-        DrawTextW(hdc, L"StoryGraph Studio v0.2.3", -1, &t_rc, DT_LEFT | DT_SINGLELINE);
+        DrawTextW(hdc, L"StoryGraph Studio v0.2.4", -1, &t_rc, DT_LEFT | DT_SINGLELINE);
 
         SelectObject(hdc, font_sub_);
         SetTextColor(hdc, RGB(147, 197, 253));
@@ -785,11 +785,11 @@ private:
                             ShellExecuteW(nullptr, L"open", L"https://developer.microsoft.com/zh-cn/microsoft-edge/webview2/", nullptr, nullptr, SW_SHOWNORMAL);
                         }
                     } else if (self->launch_after_) {
-                        MessageBoxW(hwnd, L"StoryGraph Studio v0.2.3 安装成功！\n点击确定将立即启动软件。", L"StoryGraph Studio — 安装完成", MB_OK | MB_ICONINFORMATION);
+                        MessageBoxW(hwnd, L"StoryGraph Studio v0.2.4 安装成功！\n点击确定将立即启动软件。", L"StoryGraph Studio — 安装完成", MB_OK | MB_ICONINFORMATION);
                         ShellExecuteW(nullptr, L"open", out->installed_exe.c_str(), nullptr,
                                       std::filesystem::path(out->installed_exe).parent_path().c_str(), SW_SHOWNORMAL);
                     } else {
-                        MessageBoxW(hwnd, L"StoryGraph Studio v0.2.3 安装成功！\n可通过桌面或开始菜单快捷方式随时打开。", L"StoryGraph Studio — 安装完成", MB_OK | MB_ICONINFORMATION);
+                        MessageBoxW(hwnd, L"StoryGraph Studio v0.2.4 安装成功！\n可通过桌面或开始菜单快捷方式随时打开。", L"StoryGraph Studio — 安装完成", MB_OK | MB_ICONINFORMATION);
                     }
                     DestroyWindow(hwnd);
                     return 0;

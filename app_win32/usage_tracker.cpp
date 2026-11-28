@@ -1,3 +1,4 @@
+#include "storygraph/project_store.hpp"
 #include "usage_tracker.hpp"
 #include "storygraph/utf8_path.hpp"
 
@@ -151,10 +152,7 @@ bool UsageTracker::save() const {
     }
     root["history"] = std::move(harr);
 
-    std::ofstream ofs(storage_path_, std::ios::binary | std::ios::trunc);
-    if (!ofs) return false;
-    ofs << root.dump(2) << "\n";
-    return ofs.good();
+    return ProjectStore::atomic_write_text_file(storage_path_, root.dump(2) + "\n");
 }
 
 void UsageTracker::record(
