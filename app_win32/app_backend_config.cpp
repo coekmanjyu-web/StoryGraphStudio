@@ -81,6 +81,7 @@ void AppBackend::sync_project_ai_config() {
 }
 
 bool AppBackend::has_usable_credential(const ProviderProfile& prof) const {
+    if (prof.provider == "doubao_web") return true;
     if (prof.provider == "ollama") return !trim_str(prof.base_url).empty();
     if (prof.auth_mode == "oauth") return !trim_str(prof.oauth_access_token).empty();
     return !trim_str(prof.api_key).empty();
@@ -225,6 +226,15 @@ void AppBackend::save_app_config() const {
 void AppBackend::start_detect_models(bool silent_on_error) {
     if (models_detecting_) return;
     ProviderProfile prof = active_profile();
+    if (prof.provider == "doubao_web") {
+        detected_models_["doubao_web"] = {AiClient::infer_model_capability("doubao_web", "doubao-web")};
+        model_detect_error_.clear();
+        push_full_state();
+        if (!silent_on_error) {
+            push_toast("豆包网页版通过右侧内置浏览器直连，可直接在豆包页面内切换对话与深度思考", false);
+        }
+        return;
+    }
     models_detecting_ = true;
     model_detect_error_.clear();
     push_full_state();
@@ -298,6 +308,22 @@ void AppBackend::start_detect_models(bool silent_on_error) {
 void AppBackend::start_probe_model() {
     if (probe_busy_) return;
     ProviderProfile prof = active_profile();
+    if (prof.provider == "doubao_web") {
+        doubao_visible_ = true;
+        if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+        ProbeResult pr;
+        pr.ok = doubao_ready_;
+        pr.latency_ms = 0;
+        if (doubao_ready_) {
+            pr.summary = "豆包网页输入框已就绪（当前页：" + (doubao_title_.empty() ? "豆包" : doubao_title_) + "）";
+        } else {
+            pr.error_message = "右侧豆包网页尚未检测到输入框，请先完成登录并打开对话页";
+        }
+        last_probe_ = pr;
+        push_full_state();
+        push_toast(pr.ok ? pr.summary : pr.error_message, !pr.ok);
+        return;
+    }
     probe_busy_ = true;
     push_full_state();
 
@@ -429,6 +455,10 @@ void AppBackend::handle_config_message(const std::string& type, const JsonValue&
             active_provider_ = pid;
             last_probe_ = ProbeResult{};
             model_detect_error_.clear();
+            if (pid == "doubao_web" && !doubao_visible_) {
+                doubao_visible_ = true;
+                if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+            }
             sync_project_ai_config();
             save_app_config();
             push_full_state();

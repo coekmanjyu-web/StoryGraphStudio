@@ -1,4 +1,5 @@
 #include "app_backend.hpp"
+#include "doubao_bridge_script.hpp"
 
 #include "storygraph/context_compiler.hpp"
 
@@ -9,6 +10,12 @@
 namespace storygraph::win32 {
 
 void AppBackend::cancel_ai_task() {
+    if (!active_doubao_req_id_.empty()) {
+        std::string rid = active_doubao_req_id_;
+        if (doubao_actions_.cancel) doubao_actions_.cancel(rid);
+        push_toast("正在停止右侧豆包网页生成...", false);
+        return;
+    }
     if (active_ai_cancel_) {
         active_ai_cancel_->cancel();
         push_toast("正在停止当前 AI 生成...", false);
@@ -37,6 +44,33 @@ void AppBackend::execute_stream_with_refresh(
         reset_ev["reasoningDelta"] = "";
         reset_ev["reset"] = true;
         post_json_obj(reset_ev);
+    }
+
+    // 豆包网页版（内置可见 WebView2 浏览器桥接）：自动填入 Prompt、点击发送并抓取返回内容
+    if (req.profile.provider == "doubao_web") {
+        if (!doubao_actions_.send_prompt) {
+            ChatCompletionResult err;
+            err.ok = false;
+            err.error_message = "内置豆包浏览器宿主未就绪，请先点击顶部「🌐 豆包网页」打开面板。";
+            if (on_ui_done) on_ui_done(std::move(err));
+            return;
+        }
+        if (!doubao_visible_) {
+            doubao_visible_ = true;
+            if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+        }
+        std::string req_id = "db_" + std::to_string(++doubao_req_seq_);
+        active_doubao_req_id_ = req_id;
+        active_doubao_stream_kind_ = stream_kind;
+        active_doubao_target_block_id_ = target_block_id;
+        active_doubao_last_text_.clear();
+        active_doubao_last_reasoning_.clear();
+        active_doubao_on_done_ = std::move(on_ui_done);
+        push_doubao_status();
+
+        std::string web_prompt = build_doubao_web_prompt(req);
+        doubao_actions_.send_prompt(req_id, web_prompt);
+        return;
     }
 
     auto alive = alive_;
@@ -277,6 +311,14 @@ void AppBackend::start_generate_block(const std::string& block_id, bool continue
             pending_candidates_.erase(block_id);
             it->second.last_reasoning = trim_str(res.reasoning_content).empty() ? "" : res.reasoning_content;
             set_dirty(true);
+            if (active_provider_ == "doubao_web" && !summary_config_.enabled) {
+                ai_busy_ = false;
+                ai_task_kind_.clear();
+                ai_target_block_id_.clear();
+                push_full_state();
+                push_toast("豆包网页正文已写入（如需自动写简述，可点「AI 生成简述」或在设置中指定轻量 API 模型）", false);
+                return;
+            }
             push_full_state();
             push_toast("AI 正文已生成，正在使用轻量配置自动回写 AI 简述...", false);
 

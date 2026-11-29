@@ -1,4 +1,4 @@
-# StoryGraph Studio v0.2.5
+# StoryGraph Studio v0.2.6
 
 基于 **C++20 核心引擎 + Win32 / Edge WebView2 原生桌面端** 的本地优先、图谱驱动型 AI 长篇小说创作桌面软件（免装 Qt、Release 静态链接 CRT 免装 VC++ 运行库，开箱即用）。
 
@@ -10,8 +10,8 @@
 ## 开箱即用分发包
 
 在仓库根目录 `release\` 下提供两个直接可用的交付物：
-- **`StoryGraphStudio_Setup_v0.2.5_x64.exe`**：单文件 Windows 安装向导（支持自定义安装路径、创建桌面/开始菜单快捷方式、系统“应用和功能”卸载，默认安装到当前用户目录免管理员权限，卸载时完整保留小说工作区）。
-- **`StoryGraphStudio_v0.2.5_x64_Portable.zip`**：绿色便携版压缩包，解压后双击 `StoryGraphStudio.exe` 即可运行。
+- **`StoryGraphStudio_Setup_v0.2.6_x64.exe`**：单文件 Windows 安装向导（支持自定义安装路径、创建桌面/开始菜单快捷方式、系统“应用和功能”卸载，默认安装到当前用户目录免管理员权限，卸载时完整保留小说工作区）。
+- **`StoryGraphStudio_v0.2.6_x64_Portable.zip`**：绿色便携版压缩包，解压后双击 `StoryGraphStudio.exe` 即可运行。
 
 > 运行环境要求：Windows 10/11 (x64)，内置或安装 **Microsoft Edge WebView2 Runtime**（Win11 与新版 Win10 已自带）。
 
@@ -51,3 +51,8 @@
    ```powershell
    ctest --test-dir out\build\x64-release --output-on-failure
    ```
+
+### v0.2.6 新增：内置可见「豆包网页版」浏览器协作（免 API Key）
+- **双 WebView2 可见分栏**：在主窗口右侧停靠真实 Edge WebView2 豆包网页框（独立持久登录态 `%LocalAppData%\StoryGraphStudio\WebView2Data_Doubao`），可直接扫码/手机号登录、自由切换对话、开启深度思考与联网搜索。
+- **全流程自动填词、发送与流式抓取**：在提供商选择「豆包网页版 (内置)」后，沿故事线续写、承接人工续写、划词局部改写、审稿挑刺与 AI 互动调线均会自动将编译好的故事图谱 Prompt 写入豆包输入框、触发发送并实时抓取回复（自动分离深度思考与正文）。
+- **兜底与手动协作**：顶部与右侧控制条支持一键显示/隐藏、新对话、刷新、三档宽度切换，以及「📥 抓取最新回复」手动兜底导入。

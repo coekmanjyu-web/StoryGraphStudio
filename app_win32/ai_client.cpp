@@ -856,6 +856,12 @@ ProviderProfile ProviderProfile::default_for(const std::string& provider) {
     } else if (p.provider == "ollama") {
         p.base_url = "http://localhost:11434/v1";
         p.model = "qwen2.5:14b";
+    } else if (p.provider == "doubao_web") {
+        p.base_url = "https://www.doubao.com/chat/";
+        p.auth_mode = "web_browser";
+        p.model = "doubao-web";
+        p.thinking_level = "auto";
+        p.max_context_tokens = 12000;
     } else if (p.provider == "custom") {
         p.base_url = "";
         p.model = "";
@@ -922,6 +928,17 @@ ModelCapabilityInfo AiClient::infer_model_capability(
 
     std::string low = lower_copy(model_id);
     std::string prov = lower_copy(provider);
+
+    if (prov == "doubao_web") {
+        if (info.id.empty()) info.id = "doubao-web";
+        info.display_name = "豆包网页版（内置浏览器直连）";
+        info.supports_thinking = false;
+        info.thinking_protocol = "none";
+        info.supports_cache = false;
+        info.context_window = context_window > 0 ? context_window : 64000;
+        info.live_detected = true;
+        return info;
+    }
 
     if (prov == "gemini") {
         info.supports_cache = true;

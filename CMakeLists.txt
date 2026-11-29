@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(StoryGraphStudio VERSION 0.2.5 LANGUAGES CXX)
+project(StoryGraphStudio VERSION 0.2.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,6 +32,7 @@ if(WIN32)
     set(WEBVIEW2_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/third_party/webview2")
     add_executable(StoryGraphStudio WIN32
         app_win32/win_main.cpp
+        app_win32/doubao_bridge_script.hpp
         app_win32/webview_host.hpp
         app_win32/webview_host.cpp
         app_win32/secret_store.hpp
@@ -174,6 +175,6 @@ if(WIN32)
     )
     add_dependencies(StoryGraphStudio_Setup generate_setup_payload)
     set_target_properties(StoryGraphStudio_Setup PROPERTIES
-        OUTPUT_NAME "StoryGraphStudio_Setup_v0.2.5_x64"
+        OUTPUT_NAME "StoryGraphStudio_Setup_v0.2.6_x64"
     )
 endif()

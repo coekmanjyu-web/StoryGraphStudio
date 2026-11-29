@@ -134,6 +134,12 @@
         };
       }
       SG.renderTopbar();
+    } else if (msg.type === 'doubao_status') {
+      SG.state.doubao = msg.payload || SG.state.doubao;
+      SG.renderDoubaoControls();
+      if (SG.state.activeProvider === 'doubao_web') {
+        SG.renderAiQuickBar();
+      }
     } else if (msg.type === 'toast') {
       SG.showToast(msg.message || '', !!msg.isError);
     } else if (msg.type === 'ai_stream_delta') {
@@ -208,6 +214,16 @@
     $('btnGitModal').addEventListener('click', SG.openGitModal);
     $('btnGlobalRulesModal')?.addEventListener('click', () => SG.openGlobalRulesModal());
     $('btnExportModal').addEventListener('click', SG.openExportModal);
+    $('btnDoubaoPanel')?.addEventListener('click', () => SG.send({ type: 'doubao_toggle_panel' }));
+    $('btnDoubaoToggleVis')?.addEventListener('click', () => SG.send({ type: 'doubao_toggle_panel' }));
+    $('btnDoubaoNewChat')?.addEventListener('click', () => SG.send({ type: 'doubao_new_chat' }));
+    $('btnDoubaoReload')?.addEventListener('click', () => SG.send({ type: 'doubao_reload' }));
+    $('btnDoubaoToggleWidth')?.addEventListener('click', () => {
+      const cur = Number(SG.state.doubao?.width) || 460;
+      const next = cur < 500 ? 560 : (cur < 620 ? 660 : 420);
+      SG.send({ type: 'doubao_set_width', width: next });
+    });
+    $('btnDoubaoCaptureLatest')?.addEventListener('click', () => SG.send({ type: 'doubao_capture_latest' }));
     $('btnAiSettingsModal').addEventListener('click', () => SG.openAiSettingsModal('config'));
 
     $('quickProviderSel').addEventListener('change', (e) => SG.send({ type: 'switch_provider', provider: e.target.value }));

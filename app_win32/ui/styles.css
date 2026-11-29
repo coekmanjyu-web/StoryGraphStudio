@@ -2796,3 +2796,87 @@ mark.search-mark {
   font-size: 11.5px;
   color: var(--text-muted);
 }
+
+
+/* 内置可见豆包网页框控制样式 */
+.btn-doubao {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 165, 233, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+}
+.btn-doubao:hover {
+  background: rgba(14, 165, 233, 0.24);
+  border-color: rgba(56, 189, 248, 0.65);
+}
+.btn-doubao.active {
+  background: rgba(14, 165, 233, 0.30);
+  border-color: #38bdf8;
+  color: #f0f9ff;
+}
+.dot-doubao {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #94a3b8;
+  display: inline-block;
+}
+.dot-doubao.ready {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.8);
+}
+.dot-doubao.busy {
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+}
+.dot-doubao.idle {
+  background: #f59e0b;
+}
+.doubao-ctrl-bar {
+  margin-top: 6px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.doubao-ctrl-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.doubao-status-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.doubao-status-pill.ready { color: #6ee7b7; }
+.doubao-status-pill.busy { color: #7dd3fc; }
+.doubao-status-pill.idle { color: #fcd34d; }
+.doubao-page-title {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 190px;
+}
+.doubao-ctrl-btns {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.doubao-settings-banner {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(14, 165, 233, 0.10);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  margin-bottom: 10px;
+}

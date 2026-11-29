@@ -53,7 +53,11 @@
         </button>
         <button id="btnGlobalRulesModal" class="btn btn-ghost btn-sm" title="编写全书全局写作要求、文风规范与禁忌红线（自动注入所有 AI 生成与讨论）">📋 全局要求</button>
         <button id="btnExportModal" class="btn btn-emerald btn-sm">导出</button>
-        <button id="btnAiSettingsModal" class="btn btn-ghost btn-sm" title="配置 Gemini / Claude / Qwen / DeepSeek 接口、简述模型与 DPAPI 凭据">
+        <button id="btnDoubaoPanel" class="btn btn-doubao btn-sm" title="显示或隐藏右侧内置豆包网页框（可登录账号、切换对话、自动输入发送与抓取回复）">
+          <span id="doubaoTopDot" class="dot-doubao"></span>
+          <span id="doubaoTopText">豆包网页</span>
+        </button>
+        <button id="btnAiSettingsModal" class="btn btn-ghost btn-sm" title="配置 Gemini / Claude / Qwen / DeepSeek / 豆包网页版与 DPAPI 凭据">
           <span id="aiTopBadge">AI 设置</span>
         </button>
       </div>
@@ -486,6 +490,7 @@
           <div class="quick-bar-row">
             <select id="quickProviderSel" class="quick-provider-sel" title="切换 AI 提供商">
               <option value="deepseek">DeepSeek</option>
+              <option value="doubao_web">豆包网页版 (内置)</option>
               <option value="gemini">Gemini</option>
               <option value="claude">Claude</option>
               <option value="qwen">Qwen 千问</option>
@@ -502,6 +507,19 @@
             <select id="quickThinkingSel" class="quick-thinking-sel" title="根据当前模型动态切换思考等级"></select>
             <button id="btnQuickProbe" class="btn btn-ghost btn-xs" title="发送轻量实测请求，检测当前模型/思考等级/缓存支持">实测</button>
             <span id="quickCapBadge" class="cap-pill">未检测</span>
+          </div>
+          <div id="doubaoControlBar" class="doubao-ctrl-bar hidden">
+            <div class="doubao-ctrl-top">
+              <span id="doubaoCtrlStatus" class="doubao-status-pill">未连接豆包</span>
+              <span id="doubaoCtrlTitle" class="doubao-page-title" title="当前豆包网页对话标题">doubao.com</span>
+            </div>
+            <div class="doubao-ctrl-btns">
+              <button id="btnDoubaoToggleVis" type="button" class="btn btn-ghost btn-xs" title="展开或收起右侧豆包网页框">👁 隐藏框</button>
+              <button id="btnDoubaoNewChat" type="button" class="btn btn-ghost btn-xs" title="在右侧豆包网页打开新对话">➕ 新对话</button>
+              <button id="btnDoubaoReload" type="button" class="btn btn-ghost btn-xs" title="刷新豆包网页">↻</button>
+              <button id="btnDoubaoToggleWidth" type="button" class="btn btn-ghost btn-xs" title="切换右侧豆包网页框宽度">↔ 宽度</button>
+              <button id="btnDoubaoCaptureLatest" type="button" class="btn btn-primary-soft btn-xs" title="手动抓取当前豆包对话的最新回复（兜底/手动对话导入）">📥 抓取最新回复</button>
+            </div>
           </div>
         </div>
 

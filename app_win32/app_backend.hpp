@@ -84,6 +84,17 @@ struct SearchHit {
     std::string timeline_label;
 };
 
+// 内置可见豆包网页版 WebView2 宿主操作回调（全部在 UI 线程调用）
+struct DoubaoHostActions {
+    std::function<void(bool)> set_visible;
+    std::function<void(int)> set_width;
+    std::function<void(const std::string&)> navigate;
+    std::function<void()> reload;
+    std::function<void(const std::string&, const std::string&)> send_prompt;
+    std::function<void(const std::string&)> cancel;
+    std::function<void()> capture_latest;
+};
+
 class AppBackend {
 public:
     AppBackend();
@@ -92,10 +103,12 @@ public:
     void attach_ui(
         HWND owner_hwnd,
         std::function<void(const std::string&)> post_json_cb,
-        std::function<void(std::function<void()>)> dispatch_ui_cb);
+        std::function<void(std::function<void()>)> dispatch_ui_cb,
+        DoubaoHostActions doubao_actions = {});
     void detach_ui();
 
     void handle_web_message(const std::string& raw_json);
+    void handle_doubao_web_message(const std::string& raw_json);
     bool handle_close_request(HWND hwnd);
 
     bool is_dirty() const { return dirty_; }
@@ -146,6 +159,22 @@ private:
     HWND owner_hwnd_ = nullptr;
     std::function<void(const std::string&)> post_json_;
     std::function<void(std::function<void()>)> dispatch_ui_;
+    DoubaoHostActions doubao_actions_;
+    bool doubao_visible_ = false;
+    int doubao_width_ = 460;
+    bool doubao_ready_ = false;
+    bool doubao_generating_ = false;
+    std::string doubao_url_;
+    std::string doubao_title_;
+    int doubao_msg_count_ = 0;
+    uint64_t doubao_req_seq_ = 0;
+    std::string active_doubao_req_id_;
+    std::string active_doubao_stream_kind_;
+    std::string active_doubao_target_block_id_;
+    std::string active_doubao_last_text_;
+    std::string active_doubao_last_reasoning_;
+    std::function<void(ChatCompletionResult)> active_doubao_on_done_;
+
     std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
     std::mutex workers_mu_;
     std::vector<ManagedWorker> workers_;
@@ -265,6 +294,10 @@ private:
     bool discard_candidate(const std::string& block_id);
     bool apply_actions_json(const std::string& actions_json, std::string* report_out = nullptr);
     static std::string extract_actions_json_from_reply(const std::string& reply);
+
+    // 内置豆包状态推送与序列化
+    storygraph::JsonValue build_doubao_state_json() const;
+    void push_doubao_status() const;
 
     // 序列化
     ModelCapabilityInfo resolve_active_capability() const;

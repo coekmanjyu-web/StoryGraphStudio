@@ -37,7 +37,7 @@ std::string AppBackend::strip_markdown_fence(const std::string& raw) {
 
 const std::vector<std::string>& AppBackend::all_provider_ids() {
     static const std::vector<std::string> ids = {
-        "deepseek", "gemini", "claude", "qwen", "openai", "ollama", "custom"
+        "deepseek", "doubao_web", "gemini", "claude", "qwen", "openai", "ollama", "custom"
     };
     return ids;
 }
@@ -165,12 +165,18 @@ AppBackend::~AppBackend() {
 void AppBackend::attach_ui(
     HWND owner_hwnd,
     std::function<void(const std::string&)> post_json_cb,
-    std::function<void(std::function<void()>)> dispatch_ui_cb) {
+    std::function<void(std::function<void()>)> dispatch_ui_cb,
+    DoubaoHostActions doubao_actions) {
     owner_hwnd_ = owner_hwnd;
     post_json_ = std::move(post_json_cb);
     dispatch_ui_ = std::move(dispatch_ui_cb);
+    doubao_actions_ = std::move(doubao_actions);
     alive_->store(true);
     update_host_window_title();
+    if (active_provider_ == "doubao_web" && doubao_actions_.set_visible) {
+        doubao_visible_ = true;
+        doubao_actions_.set_visible(true);
+    }
 }
 
 void AppBackend::detach_ui() {
@@ -178,6 +184,9 @@ void AppBackend::detach_ui() {
     owner_hwnd_ = nullptr;
     post_json_ = nullptr;
     dispatch_ui_ = nullptr;
+    doubao_actions_ = {};
+    active_doubao_on_done_ = nullptr;
+    active_doubao_req_id_.clear();
 }
 
 void AppBackend::load_demo_project_internal() {
@@ -918,8 +927,212 @@ void AppBackend::handle_web_message(const std::string& raw_json) {
             push_full_state();
             return;
         }
+        if (type == "doubao_toggle_panel") {
+            doubao_visible_ = !doubao_visible_;
+            if (doubao_actions_.set_visible) doubao_actions_.set_visible(doubao_visible_);
+            push_doubao_status();
+            return;
+        }
+        if (type == "doubao_set_visible") {
+            doubao_visible_ = msg.at_or_null("visible").as_bool(true);
+            if (doubao_actions_.set_visible) doubao_actions_.set_visible(doubao_visible_);
+            push_doubao_status();
+            return;
+        }
+        if (type == "doubao_set_width") {
+            doubao_width_ = std::clamp(msg.at_or_null("width").as_int(460), 340, 760);
+            if (doubao_actions_.set_width) doubao_actions_.set_width(doubao_width_);
+            push_doubao_status();
+            return;
+        }
+        if (type == "doubao_reload") {
+            doubao_visible_ = true;
+            if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+            if (doubao_actions_.reload) doubao_actions_.reload();
+            push_doubao_status();
+            return;
+        }
+        if (type == "doubao_new_chat") {
+            doubao_visible_ = true;
+            if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+            if (doubao_actions_.navigate) doubao_actions_.navigate("https://www.doubao.com/chat/");
+            push_doubao_status();
+            push_toast("已在右侧豆包内置浏览器打开新对话页", false);
+            return;
+        }
+        if (type == "doubao_capture_latest") {
+            if (!doubao_visible_) {
+                doubao_visible_ = true;
+                if (doubao_actions_.set_visible) doubao_actions_.set_visible(true);
+                push_doubao_status();
+            }
+            if (doubao_actions_.capture_latest) doubao_actions_.capture_latest();
+            return;
+        }
     } catch (const std::exception& ex) {
         push_toast(std::string("指令处理异常：") + ex.what(), true);
+    }
+}
+
+JsonValue AppBackend::build_doubao_state_json() const {
+    JsonValue d = JsonValue::object();
+    d["visible"] = doubao_visible_;
+    d["width"] = doubao_width_;
+    d["ready"] = doubao_ready_;
+    d["generating"] = doubao_generating_;
+    d["url"] = doubao_url_;
+    d["title"] = doubao_title_;
+    d["messageCount"] = doubao_msg_count_;
+    d["activeReqId"] = active_doubao_req_id_;
+    return d;
+}
+
+void AppBackend::push_doubao_status() const {
+    JsonValue ev = JsonValue::object();
+    ev["type"] = "doubao_status";
+    ev["payload"] = build_doubao_state_json();
+    post_json_obj(ev);
+}
+
+void AppBackend::handle_doubao_web_message(const std::string& raw_json) {
+    try {
+        JsonValue msg = JsonValue::parse(raw_json);
+        std::string type = msg.at_or_null("type").as_string();
+
+        if (type == "doubao_status") {
+            doubao_ready_ = msg.at_or_null("ready").as_bool(false);
+            doubao_generating_ = msg.at_or_null("generating").as_bool(false);
+            doubao_url_ = msg.at_or_null("url").as_string();
+            doubao_title_ = msg.at_or_null("title").as_string();
+            doubao_msg_count_ = msg.at_or_null("messageCount").as_int(0);
+            push_doubao_status();
+            return;
+        }
+
+        if (type == "doubao_host_error") {
+            std::string err = msg.at_or_null("error").as_string("内置豆包浏览器初始化失败");
+            push_toast(err, true);
+            if (!active_doubao_req_id_.empty()) {
+                auto cb = std::move(active_doubao_on_done_);
+                active_doubao_on_done_ = nullptr;
+                active_doubao_req_id_.clear();
+                ChatCompletionResult res;
+                res.ok = false;
+                res.error_message = err;
+                if (cb) cb(std::move(res));
+            }
+            return;
+        }
+
+        if (type == "doubao_progress") {
+            std::string req_id = msg.at_or_null("reqId").as_string();
+            if (active_doubao_req_id_.empty() || req_id != active_doubao_req_id_) return;
+            std::string full_text = msg.at_or_null("text").as_string();
+            std::string full_reason = msg.at_or_null("reasoning").as_string();
+
+            std::string text_delta;
+            bool need_reset = false;
+            if (full_text.size() >= active_doubao_last_text_.size() &&
+                full_text.compare(0, active_doubao_last_text_.size(), active_doubao_last_text_) == 0) {
+                text_delta = full_text.substr(active_doubao_last_text_.size());
+            } else {
+                need_reset = true;
+                text_delta = full_text;
+            }
+
+            std::string reason_delta;
+            if (!need_reset &&
+                full_reason.size() >= active_doubao_last_reasoning_.size() &&
+                full_reason.compare(0, active_doubao_last_reasoning_.size(), active_doubao_last_reasoning_) == 0) {
+                reason_delta = full_reason.substr(active_doubao_last_reasoning_.size());
+            } else {
+                need_reset = true;
+                reason_delta = full_reason;
+            }
+
+            active_doubao_last_text_ = full_text;
+            active_doubao_last_reasoning_ = full_reason;
+
+            if (need_reset) {
+                JsonValue reset_ev = JsonValue::object();
+                reset_ev["type"] = "ai_stream_delta";
+                reset_ev["taskKind"] = active_doubao_stream_kind_;
+                reset_ev["blockId"] = active_doubao_target_block_id_;
+                reset_ev["model"] = "doubao-web";
+                reset_ev["textDelta"] = "";
+                reset_ev["reasoningDelta"] = "";
+                reset_ev["reset"] = true;
+                post_json_obj(reset_ev);
+                text_delta = full_text;
+                reason_delta = full_reason;
+            }
+
+            if (!text_delta.empty() || !reason_delta.empty()) {
+                JsonValue ev = JsonValue::object();
+                ev["type"] = "ai_stream_delta";
+                ev["taskKind"] = active_doubao_stream_kind_;
+                ev["blockId"] = active_doubao_target_block_id_;
+                ev["model"] = "doubao-web";
+                ev["textDelta"] = text_delta;
+                ev["reasoningDelta"] = reason_delta;
+                ev["reset"] = false;
+                post_json_obj(ev);
+            }
+            return;
+        }
+
+        if (type == "doubao_done" || type == "doubao_cancelled" || type == "doubao_error") {
+            std::string req_id = msg.at_or_null("reqId").as_string();
+            if (active_doubao_req_id_.empty() || (!req_id.empty() && req_id != active_doubao_req_id_)) return;
+            auto cb = std::move(active_doubao_on_done_);
+            active_doubao_on_done_ = nullptr;
+            active_doubao_req_id_.clear();
+            active_doubao_last_text_.clear();
+            active_doubao_last_reasoning_.clear();
+            push_doubao_status();
+
+            ChatCompletionResult res;
+            if (type == "doubao_done") {
+                res.ok = true;
+                res.content = msg.at_or_null("text").as_string();
+                res.reasoning_content = msg.at_or_null("reasoning").as_string();
+            } else if (type == "doubao_cancelled") {
+                res.ok = false;
+                res.cancelled = true;
+                res.content = msg.at_or_null("text").as_string();
+                res.reasoning_content = msg.at_or_null("reasoning").as_string();
+                res.error_message = "已手动停止豆包网页生成";
+            } else {
+                res.ok = false;
+                res.error_message = msg.at_or_null("error").as_string("豆包网页版调用失败");
+            }
+            if (cb) cb(std::move(res));
+            return;
+        }
+
+        if (type == "doubao_manual_capture") {
+            bool ok = msg.at_or_null("ok").as_bool(false);
+            if (!ok) {
+                push_toast(msg.at_or_null("error").as_string("未能抓取到豆包最新回复"), true);
+                return;
+            }
+            std::string text = trim_str(msg.at_or_null("text").as_string());
+            std::string reason = trim_str(msg.at_or_null("reasoning").as_string());
+            if (text.empty()) {
+                push_toast("豆包最新回复为空", true);
+                return;
+            }
+            UiChatEntry entry;
+            entry.role = "assistant";
+            entry.text = text;
+            entry.reasoning = reason;
+            entry.actions_json = extract_actions_json_from_reply(text);
+            chat_history_.push_back(std::move(entry));
+            push_full_state();
+            push_toast("已抓取右侧豆包最新回复并同步至「AI 互动」面板", false);
+            return;
+        }
+    } catch (...) {
     }
 }
 
@@ -1184,6 +1397,7 @@ JsonValue AppBackend::build_full_state_json() const {
     root["undo"] = std::move(undo);
 
     root["git"] = build_git_info_json();
+    root["doubao"] = build_doubao_state_json();
 
     JsonValue chat = JsonValue::array();
     for (const auto& ch : chat_history_) {

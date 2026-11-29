@@ -59,6 +59,7 @@
     lastBlockReasonings: {},
     undo: { canUndo: false, canRedo: false, undoLabel: '', redoLabel: '' },
     git: { bound: false, isRepo: false, currentBranch: '未绑定', branches: [], commits: [] },
+    doubao: { visible: false, width: 460, ready: false, generating: false, url: '', title: '', messageCount: 0, activeReqId: '' },
     chatHistory: [],
   };
 
@@ -103,6 +104,7 @@
 
   SG.PROVIDERS = [
     { id: 'deepseek', name: 'DeepSeek', sub: '深度求索', consoleUrl: 'https://platform.deepseek.com/api_keys', defUrl: 'https://api.deepseek.com/v1', defModel: 'deepseek-flash' },
+    { id: 'doubao_web', name: '豆包网页版', sub: '内置可见浏览器', consoleUrl: 'https://www.doubao.com/chat/', defUrl: 'https://www.doubao.com/chat/', defModel: 'doubao-web' },
     { id: 'gemini', name: 'Gemini', sub: 'Google 原生', consoleUrl: 'https://aistudio.google.com/apikey', defUrl: 'https://generativelanguage.googleapis.com/v1beta', defModel: 'gemini-2.5-flash' },
     { id: 'claude', name: 'Claude', sub: 'Anthropic 原生', consoleUrl: 'https://console.anthropic.com/settings/keys', defUrl: 'https://api.anthropic.com/v1', defModel: 'claude-sonnet-4-5' },
     { id: 'qwen', name: 'Qwen 千问', sub: '阿里云百炼', consoleUrl: 'https://bailian.console.aliyun.com/', defUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', defModel: 'qwen-plus' },

@@ -5,6 +5,51 @@
   const $ = SG.$;
   const esc = SG.esc;
 
+  SG.renderDoubaoControls = () => {
+    const st = SG.state;
+    const db = st.doubao || {};
+    const topBtn = $('btnDoubaoPanel');
+    const topDot = $('doubaoTopDot');
+    const topText = $('doubaoTopText');
+    if (topBtn && topDot && topText) {
+      topBtn.classList.toggle('active', !!db.visible);
+      topDot.className = 'dot-doubao ' + (db.generating ? 'busy' : (db.ready ? 'ready' : 'idle'));
+      topText.textContent = db.visible ? '豆包网页 · 开' : '豆包网页';
+    }
+
+    const bar = $('doubaoControlBar');
+    if (!bar) return;
+    const showBar = st.activeProvider === 'doubao_web' || !!db.visible;
+    bar.classList.toggle('hidden', !showBar);
+    if (!showBar) return;
+
+    const pill = $('doubaoCtrlStatus');
+    if (pill) {
+      if (db.generating || db.activeReqId) {
+        pill.className = 'doubao-status-pill busy';
+        pill.textContent = '🔵 豆包生成中...';
+      } else if (db.ready) {
+        pill.className = 'doubao-status-pill ready';
+        pill.textContent = '🟢 豆包已就绪';
+      } else if (db.visible) {
+        pill.className = 'doubao-status-pill idle';
+        pill.textContent = '🟡 请在右侧登录豆包';
+      } else {
+        pill.className = 'doubao-status-pill idle';
+        pill.textContent = '⚪ 点击显示豆包网页';
+      }
+    }
+    const titleEl = $('doubaoCtrlTitle');
+    if (titleEl) {
+      titleEl.textContent = db.title || 'doubao.com/chat';
+      titleEl.title = db.url || 'https://www.doubao.com/chat/';
+    }
+    const visBtn = $('btnDoubaoToggleVis');
+    if (visBtn) {
+      visBtn.textContent = db.visible ? '👁 隐藏框' : '👁 显示框';
+    }
+  };
+
   SG.renderAiQuickBar = () => {
     const st = SG.state;
     const prof = SG.getActiveProfile();
@@ -66,6 +111,13 @@
       capBadge.className = 'cap-pill';
       capBadge.textContent = cap.supportsThinking ? '支持思考(未探测)' : '未实时检测';
     }
+    if (st.activeProvider === 'doubao_web') {
+      const db = st.doubao || {};
+      capBadge.className = db.ready ? 'cap-pill ok' : 'cap-pill';
+      capBadge.textContent = db.generating ? '网页生成中...' : (db.ready ? '网页框已就绪' : '需在右侧登录');
+      capBadge.title = '豆包网页版通过右侧内置 Edge 浏览器框自动填词发送并抓取回复';
+    }
+    SG.renderDoubaoControls();
   };
 
   SG.updateChatStreamDom = () => {
@@ -200,7 +252,7 @@
 
     const providerCardsHtml = SG.PROVIDERS.map((p) => {
       const pp = (st.providerProfiles && st.providerProfiles[p.id]) || {};
-      const okCred = p.id === 'ollama' || !!(pp.apiKey || pp.hasOauthToken);
+      const okCred = p.id === 'ollama' || p.id === 'doubao_web' || !!(pp.apiKey || pp.hasOauthToken);
       return `
         <button type="button" class="provider-card ${st.activeProvider === p.id ? 'active' : ''}" data-pick-prov="${p.id}">
           <div class="provider-card-name">${esc(p.name)}</div>
@@ -211,6 +263,19 @@
 
     const configTabHtml = `
       <div class="provider-grid">${providerCardsHtml}</div>
+      ${st.activeProvider === 'doubao_web' ? `
+        <div class="doubao-settings-banner">
+          <div style="font-weight:600;color:#7dd3fc;margin-bottom:4px">🌐 豆包网页版（内置可见浏览器直连 · 无需 API Key）</div>
+          <div style="font-size:12px;color:var(--text-muted);line-height:1.55">
+            本模式会在主窗口右侧打开真实可见的豆包网页框（独立持久登录态）。你可以在右侧自由扫码/手机登录、切换对话、开启深度思考；
+            点击续写、局部改写、审稿或讨论时，软件会自动将故事图谱 Prompt 填入豆包输入框并发送，实时抓取回复回写到编辑器。
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-accent btn-xs" id="mBtnOpenDoubaoPane">🌐 显示/打开右侧豆包网页框</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="mBtnDoubaoNewChat">➕ 新建豆包对话</button>
+          </div>
+        </div>
+      ` : ''}
       ${st.activeProvider === 'qwen' ? `
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
           <span style="font-size:11.5px;color:var(--text-muted)">百炼节点：</span>
@@ -418,6 +483,14 @@
       if (ui.aiModalSubTab === 'config') {
         root.querySelectorAll('[data-pick-prov]').forEach((btn) => {
           btn.addEventListener('click', () => SG.send({ type: 'switch_provider', provider: btn.dataset.pickProv }));
+        });
+        root.querySelector('#mBtnOpenDoubaoPane')?.addEventListener('click', () => {
+          SG.send({ type: 'doubao_set_visible', visible: true });
+          SG.closeModal();
+        });
+        root.querySelector('#mBtnDoubaoNewChat')?.addEventListener('click', () => {
+          SG.send({ type: 'doubao_new_chat' });
+          SG.closeModal();
         });
         root.querySelectorAll('[data-qwen-url]').forEach((btn) => {
           btn.addEventListener('click', () => { root.querySelector('#mAiUrl').value = btn.dataset.qwenUrl; });
